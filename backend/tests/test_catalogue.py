@@ -2,12 +2,11 @@ import json
 
 import pytest
 
-from app.catalogue import Diner, NotFound, delivery_fee, get_menu, road_km, search_restaurants, travel_minutes
+from app.catalogue import CITY_CENTRES, BadFilter, Diner, NotFound, delivery_fee, get_menu, road_km, search_restaurants, travel_minutes
 
 
 def diner(city="Bengaluru", diet="nonveg", allergens=()):
-    lat, lng = {"Bengaluru": (12.9716, 77.5946), "Mumbai": (19.076, 72.8777), "Delhi": (28.6139, 77.209)}[city]
-    return Diner(city, lat, lng, diet, frozenset(allergens))
+    return Diner(city, *CITY_CENTRES[city], diet, frozenset(allergens))
 
 
 def all_dishes(result):
@@ -57,7 +56,7 @@ def test_veg_only_and_max_spice(conn):
 
 
 def test_unknown_cuisine_lists_the_real_ones(conn):
-    with pytest.raises(ValueError, match="South Indian"):
+    with pytest.raises(BadFilter, match="South Indian"):
         search_restaurants(conn, diner(), cuisine="Klingon")
 
 

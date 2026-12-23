@@ -32,3 +32,39 @@ CREATE TABLE IF NOT EXISTS dishes (
     rating         double precision NOT NULL CHECK (rating BETWEEN 0 AND 5)
 );
 CREATE INDEX IF NOT EXISTS dishes_restaurant ON dishes (restaurant_id);
+
+CREATE TABLE IF NOT EXISTS users (
+    id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- Both are null for users made by /api/eval/token, who can never log in.
+    email               text UNIQUE CHECK (email = lower(email)),
+    password_hash       bytea,
+    address             text NOT NULL,
+    city                text NOT NULL CHECK (
+        city IN ('Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune')
+    ),
+    lat                 double precision NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    lng                 double precision NOT NULL CHECK (lng BETWEEN -180 AND 180),
+    diet                text NOT NULL CHECK (diet IN ('veg', 'eggetarian', 'jain', 'nonveg')),
+    allergens           text[] NOT NULL CHECK (
+        allergens <@ ARRAY['dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut']
+    ),
+    -- What the user typed that the dataset does not record. Shown as a warning on every order.
+    untracked_allergens text[] NOT NULL,
+    budget              integer CHECK (budget > 0),
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    CHECK ((email IS NULL) = (password_hash IS NULL))
+);
+
+CREATE TABLE IF NOT EXISTS tokens (
+    -- SHA-256 of the token. A leaked database does not leak usable tokens.
+    hash       bytea PRIMARY KEY,
+    user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tokens_user ON tokens (user_id);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+    email text NOT NULL,
+    at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_attempts_email ON login_attempts (email, at);

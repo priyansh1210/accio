@@ -15,9 +15,21 @@ ROAD_FACTOR = 1.3  # roads are longer than a straight line
 RIDER_KMH = 25
 MAX_RESTAURANTS = 10
 MAX_DISHES_EACH = 5
+CITY_CENTRES = {
+    "Bengaluru": (12.9716, 77.5946),
+    "Mumbai": (19.0760, 72.8777),
+    "Delhi": (28.6139, 77.2090),
+    "Hyderabad": (17.3850, 78.4867),
+    "Chennai": (13.0827, 80.2707),
+    "Pune": (18.5204, 73.8567),
+}
 
 
 class NotFound(Exception):
+    pass
+
+
+class BadFilter(ValueError):
     pass
 
 
@@ -73,7 +85,7 @@ def search_restaurants(
     with conn.cursor(row_factory=dict_row) as cur:
         cuisines = [r["cuisine"] for r in cur.execute("SELECT DISTINCT cuisine FROM restaurants ORDER BY 1")]
         if cuisine is not None and cuisine.lower() not in {c.lower() for c in cuisines}:
-            raise ValueError(f"unknown cuisine {cuisine!r}; choose from {', '.join(cuisines)}")
+            raise BadFilter(f"unknown cuisine {cuisine!r}; choose from {', '.join(cuisines)}")
         rows = cur.execute(
             """SELECT d.*, r.name AS restaurant_name, r.cuisine, r.lat, r.lng,
                       r.rating AS restaurant_rating, r.is_open, r.open_hours
