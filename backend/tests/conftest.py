@@ -34,3 +34,29 @@ def client(seeded, monkeypatch):
     with TestClient(app) as test_client:
         yield test_client
     seeded.execute("TRUNCATE users, login_attempts CASCADE")
+
+
+@pytest.fixture
+def shopper(client):
+    """Make a fresh user and return a function that calls the API as them."""
+
+    def make(**profile):
+        body = {"diet": "nonveg", "allergens": [], "city": "Bengaluru"} | profile
+        token = client.post("/api/eval/token", json=body).json()["token"]
+
+        def call(method, path, code=200, **json):
+            headers = {"Authorization": f"Bearer {token}"}
+            response = client.request(method, path, headers=headers, **({"json": json} if json else {}))
+            assert response.status_code == code, response.text
+            return response.json() if response.content else None
+
+        return call
+
+    return make
+
+
+@pytest.fixture
+def menu(client, seeded):
+    """For tests that change the menu. The dataset is restored afterwards."""
+    yield seeded
+    seed(seeded)

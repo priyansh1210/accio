@@ -2,7 +2,7 @@
 
 Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
-**Status:** in progress. Done: diet and allergen rule, database and seed, restaurant search and menus, accounts and tokens.
+**Status:** in progress. Done: diet and allergen rule, database and seed, restaurant search and menus, accounts and tokens, cart and orders with a confirmation id.
 
 ## Run the backend tests
 

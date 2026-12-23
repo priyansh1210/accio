@@ -1,0 +1,153 @@
+"""Preview, place, track and cancel. Nothing is ordered without a confirmation id from a preview."""
+
+import secrets
+from datetime import datetime, timedelta
+from uuid import UUID
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from app.accounts import lock_user
+from app.cart import Refused, clear_cart, view_cart
+from app.catalogue import NotFound
+
+CONFIRMATION_MINUTES = 10
+ACCEPTED_AFTER = timedelta(minutes=1)
+PREPARING_AFTER = timedelta(minutes=2)
+
+
+def preview_order(conn: psycopg.Connection, user_id: UUID) -> dict:
+    """Quote the cart and return a confirmation id for exactly that quote."""
+    with conn.transaction():
+        user = lock_user(conn, user_id)
+        quote = view_cart(conn, user)
+        if quote["problems"]:
+            raise Refused(" ".join(quote["problems"]))
+        return quote | _new_confirmation(conn, user_id, quote, asked_twice=False)
+
+
+def place_order(conn: psycopg.Connection, user_id: UUID, confirmation_id: str) -> dict:
+    """Place the previewed order, or ask a second time if it is large or over budget."""
+    with conn.transaction():
+        user = lock_user(conn, user_id)
+        used = conn.execute(
+            "SELECT id FROM orders WHERE user_id = %s AND confirmation_id = %s", (user_id, confirmation_id)
+        ).fetchone()
+        if used:
+            raise Refused(f"This confirmation was already used for order {used[0]}. No new order was placed.")
+        confirmation = conn.execute(
+            """SELECT quote, asked_twice FROM confirmations
+               WHERE user_id = %s AND id = %s AND expires_at > now()""",
+            (user_id, confirmation_id),
+        ).fetchone()
+        if confirmation is None:
+            raise Refused("This confirmation is not valid or has expired. Preview the order again.")
+        quote, asked_twice = confirmation
+        if view_cart(conn, user) != quote:
+            raise Refused("The cart, prices or profile changed since the preview. Preview the order again.")
+
+        if quote["ask_twice"] and not asked_twice:
+            return {
+                "status": "NEEDS_SECOND_CONFIRMATION",
+                "message": " ".join(quote["warnings"]) + " Ask the user to confirm once more.",
+                "total": quote["total"],
+            } | _new_confirmation(conn, user_id, quote, asked_twice=True)
+
+        order_id = "TW-" + secrets.token_hex(5).upper()
+        conn.execute(
+            """INSERT INTO orders (id, user_id, restaurant_id, confirmation_id, address, delivery_fee,
+                                   total, prep_minutes, travel_minutes)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (
+                order_id, user_id, quote["restaurant_id"], confirmation_id, quote["address"],
+                quote["delivery_fee"], quote["total"], quote["prep_minutes"], quote["travel_minutes"],
+            ),
+        )  # fmt: skip
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO order_items (order_id, dish_id, name, unit_price, quantity) VALUES (%s, %s, %s, %s, %s)",
+                [(order_id, i["dish_id"], i["name"], i["unit_price"], i["quantity"]) for i in quote["items"]],
+            )
+        conn.execute("DELETE FROM confirmations WHERE user_id = %s", (user_id,))
+        clear_cart(conn, user_id)
+        return track_order(conn, user_id, order_id)
+
+
+def _new_confirmation(conn: psycopg.Connection, user_id: UUID, quote: dict, *, asked_twice: bool) -> dict:
+    """Replace any earlier confirmation of this user."""
+    confirmation_id = secrets.token_urlsafe(16)
+    conn.execute(
+        """INSERT INTO confirmations (user_id, id, quote, asked_twice, expires_at)
+           VALUES (%s, %s, %s, %s, now() + make_interval(mins => %s))
+           ON CONFLICT (user_id) DO UPDATE SET id = EXCLUDED.id, quote = EXCLUDED.quote,
+               asked_twice = EXCLUDED.asked_twice, expires_at = EXCLUDED.expires_at""",
+        (user_id, confirmation_id, Jsonb(quote), asked_twice, CONFIRMATION_MINUTES),
+    )
+    return {"confirmation_id": confirmation_id, "expires_in_minutes": CONFIRMATION_MINUTES}
+
+
+def order_status(order: dict, now: datetime) -> str:
+    """Work the status out from the clock, so there is no background job that can stop."""
+    if order["cancelled_at"]:
+        return "CANCELLED"
+    age = now - order["placed_at"]
+    ready = timedelta(minutes=order["prep_minutes"])
+    if age >= ready + timedelta(minutes=order["travel_minutes"]):
+        return "DELIVERED"
+    if age >= ready:
+        return "OUT_FOR_DELIVERY"
+    if age >= PREPARING_AFTER:
+        return "PREPARING"
+    if age >= ACCEPTED_AFTER:
+        return "ACCEPTED"
+    return "PLACED"
+
+
+def track_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> dict:
+    order, now = _load_order(conn, user_id, order_id)
+    with conn.cursor(row_factory=dict_row) as cur:
+        items = cur.execute(
+            "SELECT dish_id, name, unit_price, quantity FROM order_items WHERE order_id = %s ORDER BY dish_id",
+            (order_id,),
+        ).fetchall()
+    status = order_status(order, now)
+    arrives = order["placed_at"] + timedelta(minutes=order["prep_minutes"] + order["travel_minutes"])
+    active = status not in ("DELIVERED", "CANCELLED")
+    return {
+        "order_id": order_id,
+        "status": status,
+        "restaurant_name": order["restaurant_name"],
+        "items": items,
+        "delivery_fee": order["delivery_fee"],
+        "total": order["total"],
+        "address": order["address"],
+        "placed_at": order["placed_at"].isoformat(),
+        "minutes_left": -((now - arrives) // timedelta(minutes=1)) if active else 0,
+    }
+
+
+def cancel_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> dict:
+    """Cancel until the kitchen starts. Cancelling twice is harmless."""
+    with conn.transaction():
+        order, now = _load_order(conn, user_id, order_id, lock=True)
+        status = order_status(order, now)
+        if status in ("PLACED", "ACCEPTED"):
+            conn.execute("UPDATE orders SET cancelled_at = now() WHERE id = %s", (order_id,))
+        elif status != "CANCELLED":
+            raise Refused(f"This order is {status} and can no longer be cancelled.")
+        return track_order(conn, user_id, order_id)
+
+
+def _load_order(conn: psycopg.Connection, user_id: UUID, order_id: str, *, lock: bool = False) -> tuple[dict, datetime]:
+    """The order and the database's clock. Someone else's order looks the same as a missing one."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        order = cur.execute(
+            f"""SELECT o.*, r.name AS restaurant_name, now() AS now
+                FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+                WHERE o.id = %s AND o.user_id = %s {"FOR UPDATE OF o" if lock else ""}""",
+            (order_id, user_id),
+        ).fetchone()
+    if order is None:
+        raise NotFound(f"no order with id {order_id!r}")
+    return order, order.pop("now")

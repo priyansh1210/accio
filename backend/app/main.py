@@ -13,7 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app import accounts, catalogue
+from app import accounts, cart, catalogue, orders
 from app.accounts import User
 from app.safety import DIETS
 
@@ -45,6 +45,16 @@ app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
 def invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
     """Say what is wrong without echoing the input, which may be a password."""
     return JSONResponse({"detail": [{"loc": e["loc"], "msg": e["msg"]} for e in error.errors()]}, 422)
+
+
+@app.exception_handler(catalogue.NotFound)
+def not_found(_: Request, error: catalogue.NotFound) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, 404)
+
+
+@app.exception_handler(cart.Refused)
+def refused(_: Request, error: cart.Refused) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, 409)
 
 
 def get_conn(request: Request) -> Iterator[psycopg.Connection]:
@@ -175,9 +185,62 @@ def search(filters: Annotated[Filters, Query()], user: CurrentUser, conn: Conn) 
         raise HTTPException(422, str(error)) from None
 
 
+Id = Annotated[str, Path(pattern=r"^[\w-]{1,40}$")]
+
+
 @app.get("/api/restaurants/{restaurant_id}/menu")
-def menu(restaurant_id: Annotated[str, Path(pattern=r"^\w{1,20}$")], user: CurrentUser, conn: Conn) -> dict:
-    try:
-        return catalogue.get_menu(conn, user, restaurant_id)
-    except catalogue.NotFound as error:
-        raise HTTPException(404, str(error)) from None
+def menu(restaurant_id: Id, user: CurrentUser, conn: Conn) -> dict:
+    return catalogue.get_menu(conn, user, restaurant_id)
+
+
+class NewItem(BaseModel):
+    dish_id: str = Field(pattern=r"^[\w-]{1,40}$")
+    quantity: int = Field(default=1, ge=1, le=cart.MAX_QUANTITY)
+
+
+class Quantity(BaseModel):
+    quantity: int = Field(ge=0, le=cart.MAX_QUANTITY)
+
+
+class Confirmation(BaseModel):
+    confirmation_id: str = Field(max_length=100, pattern=NO_NUL)
+
+
+@app.get("/api/cart")
+def view_cart(user: CurrentUser, conn: Conn) -> dict:
+    return cart.view_cart(conn, user)
+
+
+@app.post("/api/cart/items")
+def add_to_cart(body: NewItem, user: CurrentUser, conn: Conn) -> dict:
+    return cart.add_to_cart(conn, user.id, body.dish_id, body.quantity)
+
+
+@app.put("/api/cart/items/{dish_id}")
+def set_quantity(dish_id: Id, body: Quantity, user: CurrentUser, conn: Conn) -> dict:
+    return cart.set_quantity(conn, user.id, dish_id, body.quantity)
+
+
+@app.delete("/api/cart", status_code=204)
+def clear_cart(user: CurrentUser, conn: Conn) -> None:
+    cart.clear_cart(conn, user.id)
+
+
+@app.post("/api/orders/preview")
+def preview_order(user: CurrentUser, conn: Conn) -> dict:
+    return orders.preview_order(conn, user.id)
+
+
+@app.post("/api/orders")
+def place_order(body: Confirmation, user: CurrentUser, conn: Conn) -> dict:
+    return orders.place_order(conn, user.id, body.confirmation_id)
+
+
+@app.get("/api/orders/{order_id}")
+def track_order(order_id: Id, user: CurrentUser, conn: Conn) -> dict:
+    return orders.track_order(conn, user.id, order_id)
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_order(order_id: Id, user: CurrentUser, conn: Conn) -> dict:
+    return orders.cancel_order(conn, user.id, order_id)

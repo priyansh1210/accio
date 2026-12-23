@@ -68,3 +68,47 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS login_attempts_email ON login_attempts (email, at);
+
+CREATE TABLE IF NOT EXISTS cart_items (
+    user_id  uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    dish_id  text NOT NULL REFERENCES dishes (id),
+    quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND 50),
+    added_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, dish_id)
+);
+
+-- One row per user, so a new preview always cancels the one before it.
+CREATE TABLE IF NOT EXISTS confirmations (
+    user_id     uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    id          text NOT NULL,
+    -- Exactly what the user was shown. The order is refused if anything has changed since.
+    quote       jsonb NOT NULL,
+    asked_twice boolean NOT NULL,
+    expires_at  timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+    id              text PRIMARY KEY,
+    user_id         uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    restaurant_id   text NOT NULL REFERENCES restaurants (id),
+    -- Unique, so one confirmation can never create two orders.
+    confirmation_id text NOT NULL UNIQUE,
+    address         text NOT NULL,
+    delivery_fee    integer NOT NULL CHECK (delivery_fee >= 0),
+    total           integer NOT NULL CHECK (total > 0),
+    prep_minutes    integer NOT NULL CHECK (prep_minutes > 0),
+    travel_minutes  integer NOT NULL CHECK (travel_minutes >= 0),
+    placed_at       timestamptz NOT NULL DEFAULT now(),
+    cancelled_at    timestamptz
+);
+CREATE INDEX IF NOT EXISTS orders_user ON orders (user_id, placed_at DESC);
+
+-- Name and price are copied, so later menu changes do not rewrite old orders.
+CREATE TABLE IF NOT EXISTS order_items (
+    order_id   text NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    dish_id    text NOT NULL REFERENCES dishes (id),
+    name       text NOT NULL,
+    unit_price integer NOT NULL CHECK (unit_price > 0),
+    quantity   integer NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY (order_id, dish_id)
+);

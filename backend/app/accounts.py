@@ -56,7 +56,7 @@ _DUMMY_HASH = hash_password(secrets.token_hex(), secrets.token_bytes(SALT_BYTES)
 
 def _profile_columns(
     *, city: str, diet: str, allergens: list[str], budget: int | None,
-    address: str = "", lat: float | None = None, lng: float | None = None,
+    address: str | None = None, lat: float | None = None, lng: float | None = None,
 ) -> dict:  # fmt: skip
     """Turn what the user typed into column values. Without coordinates, use the city centre."""
     centre = CITY_CENTRES[city]
@@ -66,7 +66,7 @@ def _profile_columns(
         raise BadLocation(f"that location is not in {city}")
     tracked, untracked = normalise_allergens(allergens)
     return {
-        "city": city, "diet": diet, "budget": budget, "address": address, "lat": lat, "lng": lng,
+        "city": city, "diet": diet, "budget": budget, "address": address or f"{city} city centre", "lat": lat, "lng": lng,
         "allergens": sorted(tracked), "untracked_allergens": sorted(untracked),
     }  # fmt: skip
 
@@ -144,13 +144,28 @@ def _token_hash(token: str) -> bytes:
 
 
 def user_for_token(conn: psycopg.Connection, token: str) -> User | None:
+    return _load_user(
+        conn,
+        "JOIN tokens t ON t.user_id = u.id WHERE t.hash = %s AND t.expires_at > now()",
+        _token_hash(token),
+    )
+
+
+def lock_user(conn: psycopg.Connection, user_id: UUID) -> User:
+    """Re-read the user and make other cart, order and profile changes of theirs wait.
+
+    Call it first in the transaction: the profile read at login may be out of date.
+    """
+    return _load_user(conn, "WHERE u.id = %s FOR UPDATE", user_id)
+
+
+def _load_user(conn: psycopg.Connection, condition: str, value: bytes | UUID) -> User | None:
     with conn.cursor(row_factory=dict_row) as cur:
         row = cur.execute(
-            """SELECT u.id, u.email, u.address, u.city, u.lat, u.lng, u.diet, u.allergens,
-                      u.untracked_allergens, u.budget
-               FROM tokens t JOIN users u ON u.id = t.user_id
-               WHERE t.hash = %s AND t.expires_at > now()""",
-            (_token_hash(token),),
+            f"""SELECT u.id, u.email, u.address, u.city, u.lat, u.lng, u.diet, u.allergens,
+                       u.untracked_allergens, u.budget
+                FROM users u {condition}""",
+            (value,),
         ).fetchone()
     if row is None:
         return None
