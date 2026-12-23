@@ -93,5 +93,20 @@ def test_untracked_allergen_is_returned_never_dropped():
     assert normalise_allergens(["Sesame", "peanuts"]) == ({"peanut"}, {"sesame"})
 
 
+@pytest.mark.parametrize(
+    "typed, tracked, untracked",
+    [
+        ("peanuts, dairy", {"peanut", "dairy"}, set()),
+        ("soy/eggs", {"soy", "egg"}, set()),
+        ("cashew nuts", {"tree_nut", "peanut"}, set()),
+        ("peanut allergy", {"peanut"}, {"peanut allergy"}),
+        ("coconut milk", {"dairy"}, {"coconut milk"}),
+        ("sesame and mustard", set(), {"sesame and mustard"}),
+    ],
+)
+def test_phrases_block_every_word_we_know(typed, tracked, untracked):
+    assert normalise_allergens([typed]) == (tracked, untracked)
+
+
 def test_blank_entries_are_ignored():
-    assert normalise_allergens(["", "   "]) == (set(), set())
+    assert normalise_allergens(["", "   ", " , "]) == (set(), set())

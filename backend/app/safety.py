@@ -1,5 +1,7 @@
 """Diet and allergen rules. Every path that can lead to an order must use these."""
 
+import re
+
 # Which veg_type values each diet may eat. Jain also needs the dish's jain_friendly flag.
 DIETS = {
     "veg": {"veg"},
@@ -39,25 +41,30 @@ ALIASES = {
 }
 
 
+def _lookup(name: str) -> set[str]:
+    """Dataset allergens for one name, ignoring a plural s. Empty if we do not know it."""
+    name = name.removesuffix("s")
+    return {name} if name in ALLERGENS else ALIASES.get(name, set())
+
+
 def normalise_allergens(entries: list[str]) -> tuple[set[str], set[str]]:
     """Return (tracked, untracked).
 
-    tracked: dataset allergen names. untracked: entries we cannot check, cleaned up,
-    so the caller can warn that no dish is verified for them.
+    tracked: dataset allergen names. untracked: entries we could not fully understand,
+    so the caller can warn that no dish is verified for them. "coconut milk" is in both:
+    we block dairy, and still warn about the coconut.
     """
     tracked: set[str] = set()
     untracked: set[str] = set()
     for entry in entries:
-        name = "_".join(entry.lower().replace("-", " ").split())
-        if not name:
+        words = re.findall(r"[^\W_]+", entry.lower())
+        if whole := _lookup("_".join(words)):
+            tracked |= whole
             continue
-        singular = name.removesuffix("s")
-        if singular in ALLERGENS:
-            tracked.add(singular)
-        elif singular in ALIASES:
-            tracked |= ALIASES[singular]
-        else:
-            untracked.add(name)
+        matches = [_lookup(word) for word in words]
+        tracked.update(*matches)
+        if not all(matches):
+            untracked.add(" ".join(words))
     return tracked, untracked
 
 
