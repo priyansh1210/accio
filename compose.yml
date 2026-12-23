@@ -1,0 +1,13 @@
+# Local Postgres for development and tests. Production uses Neon.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: twiggy_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "twiggy_test"]
+      interval: 1s
+      retries: 30
