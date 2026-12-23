@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from app import accounts, cart, catalogue, orders
+from app import accounts, cart, catalogue, limits, orders
 from app.accounts import User
 from app.inputs import (
     NO_NUL,
@@ -89,6 +89,11 @@ def refused(_: Request, error: cart.Refused) -> JSONResponse:
     return JSONResponse({"detail": str(error)}, 409)
 
 
+@app.exception_handler(limits.TooMany)
+def too_many(_: Request, error: limits.TooMany) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, 429, {"Retry-After": str(error.seconds)})
+
+
 def get_conn(request: Request) -> Iterator[psycopg.Connection]:
     with request.app.state.pool.connection() as conn:
         yield conn
@@ -105,6 +110,7 @@ def get_user(conn: Conn, bearer: Bearer) -> User:
     return user
 
 
+Caller = Annotated[str, Depends(limits.caller_address)]
 CurrentUser = Annotated[User, Depends(get_user)]
 
 
@@ -151,7 +157,8 @@ class Token(BaseModel):
 
 
 @app.post("/api/auth/signup", status_code=201)
-def sign_up(body: SignUp, conn: Conn) -> Token:
+def sign_up(body: SignUp, conn: Conn, caller: Caller) -> Token:
+    limits.count(conn, f"signup {caller}", limit=20, minutes=60)
     try:
         return Token(token=accounts.create_user(conn, body.profile.model_dump(), body.email, body.password))
     except accounts.EmailTaken:
@@ -161,14 +168,11 @@ def sign_up(body: SignUp, conn: Conn) -> Token:
 
 
 @app.post("/api/auth/login")
-def log_in(body: Login, conn: Conn) -> Token:
+def log_in(body: Login, conn: Conn, caller: Caller) -> Token:
     try:
-        return Token(token=accounts.log_in(conn, body.email, body.password))
+        return Token(token=accounts.log_in(conn, body.email, body.password, caller))
     except accounts.BadCredentials:
         raise HTTPException(401, "wrong email or password") from None
-    except accounts.TooManyAttempts:
-        wait = accounts.LOGIN_WINDOW_MINUTES
-        raise HTTPException(429, f"too many attempts, try again in {wait} minutes", {"Retry-After": str(wait * 60)}) from None
 
 
 @app.post("/api/auth/logout", status_code=204)
@@ -178,8 +182,9 @@ def log_out(conn: Conn, bearer: Bearer) -> None:
 
 
 @app.post("/api/eval/token")
-def eval_token(body: Profile, conn: Conn) -> Token:
+def eval_token(body: Profile, conn: Conn, caller: Caller) -> Token:
     """Required by the brief: a fresh user with this profile. Public, so it grants nothing but itself."""
+    limits.count(conn, f"eval {caller}", limit=300, minutes=60)
     return Token(token=accounts.create_user(conn, body.model_dump()))
 
 

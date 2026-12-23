@@ -61,3 +61,11 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport 
 ```
 
 Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `clear_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+
+## Deploy
+
+One Vercel project serves everything on one link (`vercel.json`).
+
+1. Create a Neon project in **AWS Singapore**, the same region as the functions in `vercel.json`. Copy the **pooled** connection string.
+2. Push this repo to GitHub and import it in Vercel. Keep the root directory as it is.
+3. In Vercel, add `DATABASE_URL` with the Neon string, then deploy. Each build creates the tables and loads the dataset; it is safe to repeat.

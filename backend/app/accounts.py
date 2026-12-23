@@ -9,12 +9,15 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
 
+from app import limits
 from app.catalogue import CITY_CENTRES, Diner, road_km
 from app.safety import normalise_allergens
 
 TOKEN_DAYS = 30
-MAX_LOGIN_ATTEMPTS = 10
 LOGIN_WINDOW_MINUTES = 15
+MAX_LOGINS_SAME_PLACE = 10  # one email from one address
+MAX_LOGINS_PER_ADDRESS = 100
+MAX_LOGINS_PER_EMAIL = 100  # guesses spread over many addresses
 MAX_KM_FROM_CENTRE = 60
 SALT_BYTES = 16
 
@@ -24,10 +27,6 @@ class EmailTaken(Exception):
 
 
 class BadCredentials(Exception):
-    pass
-
-
-class TooManyAttempts(Exception):
     pass
 
 
@@ -102,32 +101,25 @@ def update_profile(conn: psycopg.Connection, user_id: UUID, profile: dict) -> No
     )
 
 
-def log_in(conn: psycopg.Connection, email: str, password: str) -> str:
-    """Return a new token, or raise the same error for a wrong email and a wrong password."""
-    _count_attempt(conn, email)
+def log_in(conn: psycopg.Connection, email: str, password: str, address: str) -> str:
+    """Return a new token, or raise the same error for a wrong email and a wrong password.
+
+    Attempts are counted before the password is checked. Counting per address as well as per email
+    means a stranger who guesses wrong locks out themselves, not the owner of the account.
+    """
+    same_place = f"login {address} {email}"
+    limits.count(conn, same_place, MAX_LOGINS_SAME_PLACE, LOGIN_WINDOW_MINUTES)
+    limits.count(conn, f"login {address}", MAX_LOGINS_PER_ADDRESS, LOGIN_WINDOW_MINUTES)
+    limits.count(conn, f"login {email}", MAX_LOGINS_PER_EMAIL, LOGIN_WINDOW_MINUTES)
     row = conn.execute("SELECT id, password_hash FROM users WHERE email = %s", (email,)).fetchone()
     user_id, stored = row or (None, _DUMMY_HASH)
     matches = hmac.compare_digest(hash_password(password, stored[:SALT_BYTES]), stored)
     if user_id is None or not matches:
         raise BadCredentials
+    limits.reset(conn, same_place)
     with conn.transaction():
-        conn.execute("DELETE FROM login_attempts WHERE email = %s", (email,))
         conn.execute("DELETE FROM tokens WHERE user_id = %s AND expires_at <= now()", (user_id,))
         return _issue_token(conn, user_id)
-
-
-def _count_attempt(conn: psycopg.Connection, email: str) -> None:
-    """Record the attempt before checking the password. The lock stops parallel guesses slipping past."""
-    with conn.transaction():
-        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (email,))
-        conn.execute(
-            "DELETE FROM login_attempts WHERE email = %s AND at <= now() - make_interval(mins => %s)",
-            (email, LOGIN_WINDOW_MINUTES),
-        )
-        (recent,) = conn.execute("SELECT count(*) FROM login_attempts WHERE email = %s", (email,)).fetchone()
-        if recent >= MAX_LOGIN_ATTEMPTS:
-            raise TooManyAttempts
-        conn.execute("INSERT INTO login_attempts (email) VALUES (%s)", (email,))
 
 
 def _issue_token(conn: psycopg.Connection, user_id: UUID) -> str:

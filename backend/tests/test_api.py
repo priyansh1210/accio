@@ -1,8 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from starlette.requests import Request
 
-from app.accounts import MAX_LOGIN_ATTEMPTS, TooManyAttempts, _count_attempt
+from app import accounts
+from app.limits import caller_address
 
 PROFILE = {"address": "12 MG Road", "city": "Bengaluru", "diet": "veg", "allergens": ["Peanuts", "sesame"], "budget": 400}
 ACCOUNT = {"email": "Asha@Example.com", "password": "correct horse", "profile": PROFILE}
@@ -48,23 +50,70 @@ def test_wrong_email_and_wrong_password_look_the_same(client):
 def test_parallel_password_guesses_are_limited(client):
     sign_up(client)
     with ThreadPoolExecutor(8) as pool:
-        codes = list(pool.map(lambda _: log_in(client, password="guess").status_code, range(MAX_LOGIN_ATTEMPTS + 6)))
-    assert codes.count(401) == MAX_LOGIN_ATTEMPTS and codes.count(429) == 6
-    assert log_in(client).status_code == 429  # even the right password must wait
+        codes = list(pool.map(lambda _: log_in(client, password="guess").status_code, range(16)))
+    assert codes.count(401) == accounts.MAX_LOGINS_SAME_PLACE and codes.count(429) == 6
+    blocked = log_in(client)  # even the right password must wait
+    assert blocked.status_code == 429 and 0 < int(blocked.headers["Retry-After"]) <= 15 * 60
     assert log_in(client, email="other@example.com").status_code == 401  # other accounts are unaffected
 
 
-def test_a_guess_waits_for_the_one_before_it(client, seeded):
-    seeded.execute("INSERT INTO login_attempts SELECT 'a@b.co' FROM generate_series(1, %s)", (MAX_LOGIN_ATTEMPTS - 1,))
-    with client.app.state.pool.connection() as first, client.app.state.pool.connection() as second:
-        with ThreadPoolExecutor(1) as pool:
-            with first.transaction():
-                _count_attempt(first, "a@b.co")  # takes the last allowed attempt, not yet committed
-                waiting = pool.submit(_count_attempt, second, "a@b.co")
-                with pytest.raises(TimeoutError):
-                    waiting.result(timeout=0.5)
-            with pytest.raises(TooManyAttempts):
-                waiting.result(timeout=5)
+@pytest.fixture
+def on_vercel(client, monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+
+    def post(path, address, body):
+        return client.post(path, json=body, headers={"X-Forwarded-For": address}).status_code
+
+    return post
+
+
+def test_a_stranger_cannot_lock_the_owner_out(client, on_vercel):
+    sign_up(client)
+    wrong = {"email": "asha@example.com", "password": "guess"}
+    codes = [on_vercel("/api/auth/login", "203.0.113.7", wrong) for _ in range(12)]
+    assert codes[-1] == 429
+    assert on_vercel("/api/auth/login", "198.51.100.4", wrong | {"password": "correct horse"}) == 200
+
+
+@pytest.mark.parametrize("vary", ["address", "email"])
+def test_spreading_guesses_out_is_limited_too(on_vercel, monkeypatch, vary):
+    monkeypatch.setattr(accounts, "MAX_LOGINS_PER_EMAIL", 5)
+    monkeypatch.setattr(accounts, "MAX_LOGINS_PER_ADDRESS", 5)
+    codes = []
+    for i in range(6):
+        address = f"203.0.113.{i}" if vary == "address" else "203.0.113.7"
+        email = f"user{i}@example.com" if vary == "email" else "asha@example.com"
+        codes.append(on_vercel("/api/auth/login", address, {"email": email, "password": "guess"}))
+    assert codes == [401] * 5 + [429]
+
+
+@pytest.mark.parametrize(
+    "path, body, key, limit",
+    [
+        ("/api/auth/signup", ACCOUNT, "signup", 20),
+        ("/api/eval/token", {"diet": "veg", "allergens": [], "city": "Pune"}, "eval", 300),
+    ],
+)
+def test_creating_users_is_limited_per_caller(on_vercel, seeded, path, body, key, limit):
+    seeded.execute("INSERT INTO rate_limits VALUES (%s, %s, now() + interval '1 hour')", (f"{key} 203.0.113.7", limit - 1))
+    assert on_vercel(path, "203.0.113.7", body) < 300
+    assert on_vercel(path, "203.0.113.7", body) == 429
+    assert on_vercel(path, "198.51.100.4", body) != 429
+
+
+@pytest.mark.parametrize(
+    "vercel, header, expected",
+    [
+        ("1", "203.0.113.7", "203.0.113.7"),
+        ("1", "2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("1", "nonsense", "unknown"),
+        ("", "203.0.113.7", "192.0.2.1"),  # off Vercel anyone can send this header
+    ],
+)
+def test_who_is_calling(monkeypatch, vercel, header, expected):
+    monkeypatch.setenv("VERCEL", vercel)
+    scope = {"type": "http", "headers": [(b"x-forwarded-for", header.encode())], "client": ("192.0.2.1", 1)}
+    assert caller_address(Request(scope)) == expected
 
 
 def test_writes_are_saved_before_the_response(client):
@@ -74,11 +123,13 @@ def test_writes_are_saved_before_the_response(client):
 
 def test_attempts_expire_and_success_resets_them(client, seeded):
     sign_up(client)
-    for _ in range(MAX_LOGIN_ATTEMPTS):
-        log_in(client, password="guess")
-    seeded.execute("UPDATE login_attempts SET at = at - interval '15 minutes'")
+    for _ in range(accounts.MAX_LOGINS_SAME_PLACE + 1):
+        last = log_in(client, password="guess")
+    assert last.status_code == 429
+    seeded.execute("UPDATE rate_limits SET resets_at = now()")
+    assert log_in(client, password="guess").status_code == 401  # the count starts again
     assert log_in(client).status_code == 200
-    assert seeded.execute("SELECT count(*) FROM login_attempts").fetchone() == (0,)
+    assert seeded.execute("SELECT count(*) FROM rate_limits WHERE key LIKE 'login % %'").fetchone() == (0,)
 
 
 def test_secrets_are_not_stored_in_the_clear(client, seeded):

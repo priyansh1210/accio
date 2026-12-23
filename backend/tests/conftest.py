@@ -33,7 +33,7 @@ def client(seeded, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", URL)
     with TestClient(app) as test_client:
         yield test_client
-    seeded.execute("TRUNCATE users, login_attempts CASCADE")
+    seeded.execute("TRUNCATE users, rate_limits CASCADE")
 
 
 @pytest.fixture

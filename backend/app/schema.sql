@@ -63,11 +63,12 @@ CREATE TABLE IF NOT EXISTS tokens (
 );
 CREATE INDEX IF NOT EXISTS tokens_user ON tokens (user_id);
 
-CREATE TABLE IF NOT EXISTS login_attempts (
-    email text NOT NULL,
-    at    timestamptz NOT NULL DEFAULT now()
+-- One counter per limit and caller, for example "login 203.0.113.7".
+CREATE TABLE IF NOT EXISTS rate_limits (
+    key       text PRIMARY KEY,
+    count     integer NOT NULL,
+    resets_at timestamptz NOT NULL
 );
-CREATE INDEX IF NOT EXISTS login_attempts_email ON login_attempts (email, at);
 
 CREATE TABLE IF NOT EXISTS cart_items (
     user_id  uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
