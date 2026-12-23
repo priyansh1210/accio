@@ -1,5 +1,6 @@
 """The cart, and the quote: what an order would cost and what is wrong with it."""
 
+from typing import TypedDict
 from uuid import UUID
 
 import psycopg
@@ -17,7 +18,31 @@ class Refused(Exception):
     """A rule says no. The message is written for the user."""
 
 
-def view_cart(conn: psycopg.Connection, user: User) -> dict:
+class CartItem(TypedDict):
+    dish_id: str
+    name: str
+    quantity: int
+    unit_price: int
+    line_total: int
+
+
+class Cart(TypedDict):
+    restaurant_id: str | None
+    restaurant_name: str | None
+    items: list[CartItem]
+    item_total: int
+    delivery_fee: int
+    total: int
+    prep_minutes: int
+    travel_minutes: int
+    eta_minutes: int
+    address: str
+    problems: list[str]
+    warnings: list[str]
+    ask_twice: bool
+
+
+def view_cart(conn: psycopg.Connection, user: User) -> Cart:
     """Prices, fee and total, plus everything that would stop this cart from being ordered."""
     with conn.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(
@@ -29,7 +54,21 @@ def view_cart(conn: psycopg.Connection, user: User) -> dict:
             (user.id,),
         ).fetchall()
     if not rows:
-        return {"items": [], "total": 0, "problems": ["Your cart is empty."], "warnings": []}
+        return {
+            "restaurant_id": None,
+            "restaurant_name": None,
+            "items": [],
+            "item_total": 0,
+            "delivery_fee": 0,
+            "total": 0,
+            "prep_minutes": 0,
+            "travel_minutes": 0,
+            "eta_minutes": 0,
+            "address": user.address,
+            "problems": ["Your cart is empty."],
+            "warnings": [],
+            "ask_twice": False,
+        }
 
     place = rows[0]  # every item is from the same restaurant
     km = road_km(user.lat, user.lng, place["lat"], place["lng"])
@@ -77,7 +116,7 @@ def view_cart(conn: psycopg.Connection, user: User) -> dict:
     }
 
 
-def add_to_cart(conn: psycopg.Connection, user_id: UUID, dish_id: str, quantity: int = 1) -> dict:
+def add_to_cart(conn: psycopg.Connection, user_id: UUID, dish_id: str, quantity: int = 1) -> Cart:
     """Add to whatever is there. Unsafe dishes and closed restaurants are refused here already."""
     with conn.transaction():
         user = lock_user(conn, user_id)
@@ -117,7 +156,7 @@ def add_to_cart(conn: psycopg.Connection, user_id: UUID, dish_id: str, quantity:
         return view_cart(conn, user)
 
 
-def set_quantity(conn: psycopg.Connection, user_id: UUID, dish_id: str, quantity: int) -> dict:
+def set_quantity(conn: psycopg.Connection, user_id: UUID, dish_id: str, quantity: int) -> Cart:
     """Change the quantity of a dish already in the cart. Zero removes it."""
     with conn.transaction():
         user = lock_user(conn, user_id)
@@ -133,8 +172,11 @@ def set_quantity(conn: psycopg.Connection, user_id: UUID, dish_id: str, quantity
         return view_cart(conn, user)
 
 
-def clear_cart(conn: psycopg.Connection, user_id: UUID) -> None:
-    conn.execute("DELETE FROM cart_items WHERE user_id = %s", (user_id,))
+def clear_cart(conn: psycopg.Connection, user_id: UUID) -> Cart:
+    with conn.transaction():
+        user = lock_user(conn, user_id)
+        conn.execute("DELETE FROM cart_items WHERE user_id = %s", (user_id,))
+        return view_cart(conn, user)
 
 
 def _check_quantity(asked: int, result: int) -> None:

@@ -2,7 +2,7 @@
 
 Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
-**Status:** in progress. Done: diet and allergen rule, database and seed, restaurant search and menus, accounts and tokens, cart and orders with a confirmation id.
+**Status:** in progress. Done: diet and allergen rule, database and seed, restaurant search and menus, accounts and tokens, cart and orders with a confirmation id, MCP server.
 
 ## Run the backend tests
 
@@ -38,3 +38,26 @@ curl -X POST http://localhost:8000/api/eval/token \
 ```
 
 This creates a fresh user and returns `{"token": "..."}`. Send it as `Authorization: Bearer <token>`. It lasts 30 days.
+
+## Connect an MCP client
+
+The MCP server is at `/mcp` (Streamable HTTP). Get a test token as shown above, then add this to your client, for example Cursor's `mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "http://localhost:8000/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+Or call a tool from the command line with MCP Inspector:
+
+```
+npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list
+```
+
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `clear_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.

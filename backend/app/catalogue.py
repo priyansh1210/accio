@@ -4,6 +4,7 @@ import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import TypedDict
 
 import psycopg
 from psycopg.rows import dict_row
@@ -42,6 +43,52 @@ class Diner:
     allergens: frozenset[str]
 
 
+class Dish(TypedDict):
+    id: str
+    name: str
+    price: int
+    veg_type: str
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str]
+    rating: float
+    eta_minutes: int | None
+
+
+class MenuDish(Dish):
+    blocked_reasons: list[str]
+
+
+class FoundRestaurant(TypedDict):
+    id: str
+    name: str
+    cuisine: str
+    rating: float
+    is_open: bool
+    open_hours: str
+    delivery_fee: int
+    dishes: list[Dish]
+
+
+class SearchResult(TypedDict):
+    total_restaurants: int
+    restaurants: list[FoundRestaurant]
+    blocked_for_safety: list[str]
+
+
+class Menu(TypedDict):
+    id: str
+    name: str
+    city: str
+    cuisine: str
+    rating: float
+    is_open: bool
+    open_hours: str
+    delivers_to_you: bool
+    delivery_fee: int | None
+    dishes: list[MenuDish]
+
+
 def road_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     """Haversine distance, stretched to approximate roads."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -76,7 +123,7 @@ def search_restaurants(
     max_eta_minutes: int | None = None,
     min_spice: int | None = None,
     max_spice: int | None = None,
-) -> dict:
+) -> SearchResult:
     """Find restaurants in the diner's city with dishes that fit the filters and are safe for them.
 
     max_total covers one dish plus the delivery fee. Closed restaurants appear only when
@@ -139,7 +186,7 @@ def search_restaurants(
     }
 
 
-def get_menu(conn: psycopg.Connection, diner: Diner, restaurant_id: str) -> dict:
+def get_menu(conn: psycopg.Connection, diner: Diner, restaurant_id: str) -> Menu:
     """The full menu. Dishes the diner must not eat are listed with the reasons."""
     with conn.cursor(row_factory=dict_row) as cur:
         restaurant = cur.execute(
@@ -164,6 +211,6 @@ def get_menu(conn: psycopg.Connection, diner: Diner, restaurant_id: str) -> dict
     }
 
 
-def _dish(row: dict, eta: int | None) -> dict:
+def _dish(row: dict, eta: int | None) -> Dish:
     fields = ("id", "name", "price", "veg_type", "jain_friendly", "spice_level", "allergens", "rating")
     return {f: row[f] for f in fields} | {"eta_minutes": eta}

@@ -2,6 +2,7 @@
 
 import secrets
 from datetime import datetime, timedelta
+from typing import NotRequired, TypedDict
 from uuid import UUID
 
 import psycopg
@@ -9,7 +10,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.accounts import lock_user
-from app.cart import Refused, clear_cart, view_cart
+from app.cart import Cart, Refused, clear_cart, view_cart
 from app.catalogue import NotFound
 
 CONFIRMATION_MINUTES = 10
@@ -17,7 +18,48 @@ ACCEPTED_AFTER = timedelta(minutes=1)
 PREPARING_AFTER = timedelta(minutes=2)
 
 
-def preview_order(conn: psycopg.Connection, user_id: UUID) -> dict:
+class Preview(Cart):
+    confirmation_id: str
+    expires_in_minutes: int
+
+
+class OrderItem(TypedDict):
+    dish_id: str
+    name: str
+    unit_price: int
+    quantity: int
+
+
+class Order(TypedDict):
+    order_id: str
+    status: str
+    restaurant_name: str
+    items: list[OrderItem]
+    delivery_fee: int
+    total: int
+    address: str
+    placed_at: str
+    minutes_left: int
+
+
+class Placed(TypedDict):
+    """An order, or status NEEDS_SECOND_CONFIRMATION with a new confirmation_id and no order_id."""
+
+    status: str
+    total: int
+    message: NotRequired[str]
+    confirmation_id: NotRequired[str]
+    expires_in_minutes: NotRequired[int]
+    order_id: NotRequired[str]
+    restaurant_name: NotRequired[str]
+    items: NotRequired[list[OrderItem]]
+    delivery_fee: NotRequired[int]
+    address: NotRequired[str]
+    placed_at: NotRequired[str]
+    minutes_left: NotRequired[int]
+
+
+def preview_order(conn: psycopg.Connection, user_id: UUID) -> Preview:
     """Quote the cart and return a confirmation id for exactly that quote."""
     with conn.transaction():
         user = lock_user(conn, user_id)
@@ -27,7 +69,7 @@ def preview_order(conn: psycopg.Connection, user_id: UUID) -> dict:
         return quote | _new_confirmation(conn, user_id, quote, asked_twice=False)
 
 
-def place_order(conn: psycopg.Connection, user_id: UUID, confirmation_id: str) -> dict:
+def place_order(conn: psycopg.Connection, user_id: UUID, confirmation_id: str) -> Placed:
     """Place the previewed order, or ask a second time if it is large or over budget."""
     with conn.transaction():
         user = lock_user(conn, user_id)
@@ -104,7 +146,7 @@ def order_status(order: dict, now: datetime) -> str:
     return "PLACED"
 
 
-def track_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> dict:
+def track_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> Order:
     order, now = _load_order(conn, user_id, order_id)
     with conn.cursor(row_factory=dict_row) as cur:
         items = cur.execute(
@@ -127,7 +169,7 @@ def track_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> dict:
     }
 
 
-def cancel_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> dict:
+def cancel_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> Order:
     """Cancel until the kitchen starts. Cancelling twice is harmless."""
     with conn.transaction():
         order, now = _load_order(conn, user_id, order_id, lock=True)

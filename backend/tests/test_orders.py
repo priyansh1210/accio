@@ -72,7 +72,7 @@ def test_one_restaurant_per_cart(shopper):
     call = shopper()
     fill(call)
     assert "Empty it before" in fill_refused(call, "D0151")
-    call("DELETE", "/api/cart", 204)
+    assert call("DELETE", "/api/cart")["items"] == []
     assert fill(call, dish_id="D0151")["restaurant_id"] == "R007"
 
 

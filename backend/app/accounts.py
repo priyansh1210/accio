@@ -151,6 +151,10 @@ def user_for_token(conn: psycopg.Connection, token: str) -> User | None:
     )
 
 
+def get_user(conn: psycopg.Connection, user_id: UUID) -> User | None:
+    return _load_user(conn, "WHERE u.id = %s", user_id)
+
+
 def lock_user(conn: psycopg.Connection, user_id: UUID) -> User:
     """Re-read the user and make other cart, order and profile changes of theirs wait.
 

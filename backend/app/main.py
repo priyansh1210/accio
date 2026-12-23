@@ -6,18 +6,36 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal, Self
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from starlette.routing import Route
+from starlette.types import Receive, Scope, Send
 
 from app import accounts, cart, catalogue, orders
 from app.accounts import User
+from app.inputs import (
+    NO_NUL,
+    ConfirmationId,
+    Cuisine,
+    DishId,
+    MaxEta,
+    MaxSpice,
+    MaxTotal,
+    MinRating,
+    MinSpice,
+    NewQuantity,
+    OrderId,
+    Quantity,
+    RestaurantId,
+    SearchText,
+    VegOnly,
+)
+from app.mcp_server import build_mcp
 from app.safety import DIETS
-
-NO_NUL = r"^[^\x00]*$"  # Postgres text cannot hold a NUL character
 
 
 @asynccontextmanager
@@ -35,10 +53,24 @@ async def lifespan(app: FastAPI):
         check=ConnectionPool.check_connection,
     ) as pool:
         app.state.pool = pool
-        yield
+        # Built here because its session manager can only be started once.
+        server, app.state.mcp = build_mcp(pool)
+        async with server.session_manager.run():
+            yield
 
 
-app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
+class McpEndpoint:
+    """Hand /mcp to the MCP app. /mcp/ works too: a redirect would make clients drop their token."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await scope["app"].state.mcp({**scope, "path": "/mcp", "raw_path": b"/mcp"}, receive, send)
+
+
+app = FastAPI(
+    title="Twiggy Commerce API",
+    lifespan=lifespan,
+    routes=[Route("/mcp", McpEndpoint()), Route("/mcp/", McpEndpoint())],
+)
 
 
 @app.exception_handler(RequestValidationError)
@@ -167,80 +199,77 @@ def update_me(body: FullProfile, user: CurrentUser, conn: Conn) -> None:
 class Filters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    query: str = Field(default="", max_length=100)
-    cuisine: str | None = Field(default=None, max_length=50)
-    veg_only: bool = False
-    max_total: int | None = Field(default=None, gt=0)
-    min_rating: float | None = Field(default=None, ge=0, le=5)
-    max_eta_minutes: int | None = Field(default=None, gt=0)
-    min_spice: int | None = Field(default=None, ge=0, le=5)
-    max_spice: int | None = Field(default=None, ge=0, le=5)
+    query: SearchText = ""
+    cuisine: Cuisine = None
+    veg_only: VegOnly = False
+    max_total: MaxTotal = None
+    min_rating: MinRating = None
+    max_eta_minutes: MaxEta = None
+    min_spice: MinSpice = None
+    max_spice: MaxSpice = None
 
 
 @app.get("/api/restaurants")
-def search(filters: Annotated[Filters, Query()], user: CurrentUser, conn: Conn) -> dict:
+def search(filters: Annotated[Filters, Query()], user: CurrentUser, conn: Conn) -> catalogue.SearchResult:
     try:
         return catalogue.search_restaurants(conn, user, **filters.model_dump())
     except catalogue.BadFilter as error:
         raise HTTPException(422, str(error)) from None
 
 
-Id = Annotated[str, Path(pattern=r"^[\w-]{1,40}$")]
-
-
 @app.get("/api/restaurants/{restaurant_id}/menu")
-def menu(restaurant_id: Id, user: CurrentUser, conn: Conn) -> dict:
+def menu(restaurant_id: RestaurantId, user: CurrentUser, conn: Conn) -> catalogue.Menu:
     return catalogue.get_menu(conn, user, restaurant_id)
 
 
 class NewItem(BaseModel):
-    dish_id: str = Field(pattern=r"^[\w-]{1,40}$")
-    quantity: int = Field(default=1, ge=1, le=cart.MAX_QUANTITY)
+    dish_id: DishId
+    quantity: Quantity = 1
 
 
-class Quantity(BaseModel):
-    quantity: int = Field(ge=0, le=cart.MAX_QUANTITY)
+class ChangedItem(BaseModel):
+    quantity: NewQuantity
 
 
 class Confirmation(BaseModel):
-    confirmation_id: str = Field(max_length=100, pattern=NO_NUL)
+    confirmation_id: ConfirmationId
 
 
 @app.get("/api/cart")
-def view_cart(user: CurrentUser, conn: Conn) -> dict:
+def view_cart(user: CurrentUser, conn: Conn) -> cart.Cart:
     return cart.view_cart(conn, user)
 
 
 @app.post("/api/cart/items")
-def add_to_cart(body: NewItem, user: CurrentUser, conn: Conn) -> dict:
+def add_to_cart(body: NewItem, user: CurrentUser, conn: Conn) -> cart.Cart:
     return cart.add_to_cart(conn, user.id, body.dish_id, body.quantity)
 
 
 @app.put("/api/cart/items/{dish_id}")
-def set_quantity(dish_id: Id, body: Quantity, user: CurrentUser, conn: Conn) -> dict:
+def set_quantity(dish_id: DishId, body: ChangedItem, user: CurrentUser, conn: Conn) -> cart.Cart:
     return cart.set_quantity(conn, user.id, dish_id, body.quantity)
 
 
-@app.delete("/api/cart", status_code=204)
-def clear_cart(user: CurrentUser, conn: Conn) -> None:
-    cart.clear_cart(conn, user.id)
+@app.delete("/api/cart")
+def clear_cart(user: CurrentUser, conn: Conn) -> cart.Cart:
+    return cart.clear_cart(conn, user.id)
 
 
 @app.post("/api/orders/preview")
-def preview_order(user: CurrentUser, conn: Conn) -> dict:
+def preview_order(user: CurrentUser, conn: Conn) -> orders.Preview:
     return orders.preview_order(conn, user.id)
 
 
-@app.post("/api/orders")
-def place_order(body: Confirmation, user: CurrentUser, conn: Conn) -> dict:
+@app.post("/api/orders", response_model_exclude_unset=True)
+def place_order(body: Confirmation, user: CurrentUser, conn: Conn) -> orders.Placed:
     return orders.place_order(conn, user.id, body.confirmation_id)
 
 
 @app.get("/api/orders/{order_id}")
-def track_order(order_id: Id, user: CurrentUser, conn: Conn) -> dict:
+def track_order(order_id: OrderId, user: CurrentUser, conn: Conn) -> orders.Order:
     return orders.track_order(conn, user.id, order_id)
 
 
 @app.post("/api/orders/{order_id}/cancel")
-def cancel_order(order_id: Id, user: CurrentUser, conn: Conn) -> dict:
+def cancel_order(order_id: OrderId, user: CurrentUser, conn: Conn) -> orders.Order:
     return orders.cancel_order(conn, user.id, order_id)
