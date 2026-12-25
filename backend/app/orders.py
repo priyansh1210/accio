@@ -16,6 +16,16 @@ from app.catalogue import NotFound
 CONFIRMATION_MINUTES = 10
 ACCEPTED_AFTER = timedelta(minutes=1)
 PREPARING_AFTER = timedelta(minutes=2)
+FINISHED = ("DELIVERED", "CANCELLED")
+
+# With the items and the database's clock, so a list of orders is still one query.
+SELECT_ORDER = """
+    SELECT o.*, r.name AS restaurant_name, now() AS now,
+           (SELECT json_agg(json_build_object('dish_id', i.dish_id, 'name', i.name,
+                                              'unit_price', i.unit_price, 'quantity', i.quantity) ORDER BY i.dish_id)
+            FROM order_items i WHERE i.order_id = o.id) AS items
+    FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+"""
 
 
 class Preview(Cart):
@@ -40,6 +50,7 @@ class Order(TypedDict):
     address: str
     placed_at: str
     minutes_left: int
+    rating: int | None
 
 
 class Placed(TypedDict):
@@ -147,33 +158,50 @@ def order_status(order: dict, now: datetime) -> str:
 
 
 def track_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> Order:
-    order, now = _load_order(conn, user_id, order_id)
-    with conn.cursor(row_factory=dict_row) as cur:
-        items = cur.execute(
-            "SELECT dish_id, name, unit_price, quantity FROM order_items WHERE order_id = %s ORDER BY dish_id",
-            (order_id,),
-        ).fetchall()
+    return _describe(_load_order(conn, user_id, order_id))
+
+
+def _describe(order: dict) -> Order:
+    now = order["now"]
     status = order_status(order, now)
     arrives = order["placed_at"] + timedelta(minutes=order["prep_minutes"] + order["travel_minutes"])
-    active = status not in ("DELIVERED", "CANCELLED")
     return {
-        "order_id": order_id,
+        "order_id": order["id"],
         "status": status,
         "restaurant_name": order["restaurant_name"],
-        "items": items,
+        "items": order["items"],
         "delivery_fee": order["delivery_fee"],
         "total": order["total"],
         "address": order["address"],
         "placed_at": order["placed_at"].isoformat(),
-        "minutes_left": -((now - arrives) // timedelta(minutes=1)) if active else 0,
+        "minutes_left": -((now - arrives) // timedelta(minutes=1)) if status not in FINISHED else 0,
+        "rating": order["rating"],
     }
+
+
+def recent_orders(conn: psycopg.Connection, user_id: UUID) -> list[Order]:
+    """The last 50 orders, newest first."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        rows = cur.execute(
+            f"{SELECT_ORDER} WHERE o.user_id = %s ORDER BY o.placed_at DESC, o.id LIMIT 50", (user_id,)
+        ).fetchall()
+    return [_describe(row) for row in rows]
+
+
+def rate_order(conn: psycopg.Connection, user_id: UUID, order_id: str, stars: int) -> Order:
+    """Rate a delivered order. Rating again replaces the old stars."""
+    status = track_order(conn, user_id, order_id)["status"]
+    if status != "DELIVERED":
+        raise Refused(f"This order is {status}. Only delivered orders can be rated.")
+    conn.execute("UPDATE orders SET rating = %s WHERE id = %s", (stars, order_id))
+    return track_order(conn, user_id, order_id)
 
 
 def cancel_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> Order:
     """Cancel until the kitchen starts. Cancelling twice is harmless."""
     with conn.transaction():
-        order, now = _load_order(conn, user_id, order_id, lock=True)
-        status = order_status(order, now)
+        order = _load_order(conn, user_id, order_id, lock=True)
+        status = order_status(order, order["now"])
         if status in ("PLACED", "ACCEPTED"):
             conn.execute("UPDATE orders SET cancelled_at = now() WHERE id = %s", (order_id,))
         elif status != "CANCELLED":
@@ -181,15 +209,13 @@ def cancel_order(conn: psycopg.Connection, user_id: UUID, order_id: str) -> Orde
         return track_order(conn, user_id, order_id)
 
 
-def _load_order(conn: psycopg.Connection, user_id: UUID, order_id: str, *, lock: bool = False) -> tuple[dict, datetime]:
-    """The order and the database's clock. Someone else's order looks the same as a missing one."""
+def _load_order(conn: psycopg.Connection, user_id: UUID, order_id: str, *, lock: bool = False) -> dict:
+    """Someone else's order looks the same as a missing one."""
     with conn.cursor(row_factory=dict_row) as cur:
         order = cur.execute(
-            f"""SELECT o.*, r.name AS restaurant_name, now() AS now
-                FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
-                WHERE o.id = %s AND o.user_id = %s {"FOR UPDATE OF o" if lock else ""}""",
+            f"{SELECT_ORDER} WHERE o.id = %s AND o.user_id = %s {'FOR UPDATE OF o' if lock else ''}",
             (order_id, user_id),
         ).fetchone()
     if order is None:
         raise NotFound(f"no order with id {order_id!r}")
-    return order, order.pop("now")
+    return order

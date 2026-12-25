@@ -16,6 +16,7 @@ ConfirmationId = Annotated[
     str,
     Field(max_length=100, pattern=NO_NUL, description="The confirmation_id from the user's latest preview_order"),
 ]
+Stars = Annotated[int, Field(ge=1, le=5, description="1 is bad, 5 is great")]
 Quantity = Annotated[int, Field(ge=1, le=MAX_QUANTITY, description="How many to add")]
 NewQuantity = Annotated[int, Field(ge=0, le=MAX_QUANTITY, description="The new quantity. 0 removes the dish")]
 

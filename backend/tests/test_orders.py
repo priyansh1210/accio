@@ -1,3 +1,5 @@
+import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
@@ -293,6 +295,64 @@ def test_menu_changes_do_not_rewrite_old_orders(shopper, menu):
 
 
 @pytest.mark.parametrize("method, path", [("GET", "/api/cart"), ("POST", "/api/cart/items"), ("PUT", "/api/cart/items/D0001"),
-    ("DELETE", "/api/cart"), ("POST", "/api/orders/preview"), ("POST", "/api/orders"), ("GET", "/api/orders/x"), ("POST", "/api/orders/x/cancel")])  # fmt: skip
+    ("DELETE", "/api/cart"), ("POST", "/api/orders/preview"), ("POST", "/api/orders"), ("GET", "/api/orders/x"), ("POST", "/api/orders/x/cancel"), ("PUT", "/api/orders/x/rating")])  # fmt: skip
 def test_cart_and_orders_need_a_token(client, method, path):
     assert client.request(method, path).status_code == 401
+
+
+def test_history_is_every_order_of_this_user(shopper):
+    mine, other = shopper(), shopper()
+    order(other)
+    ids = [order(mine)["order_id"] for _ in range(6)][::-1]
+    history = mine("GET", "/api/orders")
+    assert [o["order_id"] for o in history] == ids
+    assert history[0] == mine("GET", f"/api/orders/{ids[0]}")
+    assert [o["order_id"] for o in mine("POST", "/api/chat/turn")["orders"]] == ids
+
+
+def test_live_tracking_pushes_each_change_until_delivery(shopper, seeded, monkeypatch):
+    monkeypatch.setattr("app.main.WATCH_EVERY_SECONDS", 0.05)
+    call, stranger = shopper(), shopper()
+    placed = order(call)["order_id"]
+    assert stranger("GET", "/api/orders/events", raw=True) == "retry: 1000\n\ndata: []\n\n"  # nothing to wait for
+    with ThreadPoolExecutor() as background:
+        stream = background.submit(call, "GET", "/api/orders/events", raw=True)
+        for minutes in (12, 120):
+            time.sleep(0.4)
+            seeded.execute("UPDATE orders SET placed_at = now() - make_interval(mins => %s) WHERE id = %s", (minutes, placed))
+        events = [json.loads(line[6:]) for line in stream.result(timeout=10).split("\n") if line.startswith("data: ")]
+    assert [e[0]["status"] for e in events] == ["PLACED", "OUT_FOR_DELIVERY", "DELIVERED"]
+    assert events[-1] == call("GET", "/api/orders")
+
+
+def test_live_tracking_ends_with_the_time_limit_or_the_login(shopper, monkeypatch):
+    monkeypatch.setattr("app.main.WATCH_EVERY_SECONDS", 0.05)
+    call = shopper()
+    order(call)
+    with ThreadPoolExecutor() as background:
+        stream = background.submit(call, "GET", "/api/orders/events", raw=True)
+        time.sleep(0.4)
+        call("POST", "/api/auth/logout", 204)
+        assert "PLACED" in stream.result(timeout=10)
+    call("GET", "/api/orders/events", 401)
+    monkeypatch.setattr("app.main.STREAM_SECONDS", 0)
+    other = shopper()
+    order(other)
+    assert "PLACED" in other("GET", "/api/orders/events", raw=True)
+
+
+def test_only_the_owner_rates_and_only_after_delivery(shopper, seeded):
+    call, stranger = shopper(), shopper()
+    placed, cancelled = order(call)["order_id"], order(call)["order_id"]
+    path = f"/api/orders/{placed}/rating"
+    assert "PLACED" in call("PUT", path, 409, stars=5)["detail"]
+    call("POST", f"/api/orders/{cancelled}/cancel")
+    seeded.execute("UPDATE orders SET placed_at = now() - interval '2 hours'")
+    assert "CANCELLED" in call("PUT", f"/api/orders/{cancelled}/rating", 409, stars=5)["detail"]
+    stranger("PUT", path, 404, stars=1)
+    for stars in (0, 6, 2.5, None):
+        call("PUT", path, 422, stars=stars)
+    assert call("GET", f"/api/orders/{placed}")["rating"] is None
+    assert call("PUT", path, stars=2)["rating"] == 2
+    assert call("PUT", path, stars=5)["rating"] == 5
+    assert [o["rating"] for o in call("GET", "/api/orders")].count(5) == 1

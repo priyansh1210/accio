@@ -102,6 +102,8 @@ CREATE TABLE IF NOT EXISTS orders (
     placed_at       timestamptz NOT NULL DEFAULT now(),
     cancelled_at    timestamptz
 );
+-- Added after the first databases were made, so it cannot be part of CREATE TABLE.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS rating integer CHECK (rating BETWEEN 1 AND 5);
 CREATE INDEX IF NOT EXISTS orders_user ON orders (user_id, placed_at DESC);
 
 -- Name and price are copied, so later menu changes do not rewrite old orders.

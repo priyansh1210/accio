@@ -1,17 +1,21 @@
 """The HTTP API. Routes check the shape of the input; the rules live in the other modules."""
 
+import asyncio
+import json
 import os
-from collections.abc import Iterator
+import time
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, TypedDict
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
@@ -32,6 +36,7 @@ from app.inputs import (
     Quantity,
     RestaurantId,
     SearchText,
+    Stars,
     VegOnly,
 )
 from app.mcp_server import build_mcp
@@ -103,11 +108,42 @@ Conn = Annotated[psycopg.Connection, Depends(get_conn)]
 Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
 
 
-def get_user(conn: Conn, bearer: Bearer) -> User:
-    user = accounts.user_for_token(conn, bearer.credentials) if bearer else None
+COOKIE = "twiggy_token"
+WATCH_EVERY_SECONDS = 2
+STREAM_SECONDS = 45  # Vercel ends the function after 60. The browser reconnects by itself.
+
+
+def get_token(request: Request, bearer: Bearer) -> str | None:
+    """The bearer token, or our own web app's cookie. If there is an Authorization header, only it counts."""
+    if "authorization" in request.headers:
+        return bearer.credentials if bearer else None
+    return request.cookies.get(COOKIE)
+
+
+SentToken = Annotated[str | None, Depends(get_token)]
+
+
+def remember(response: Response, token: str) -> None:
+    """Keep the web app signed in. Page scripts cannot read this cookie and other sites cannot make a browser send it."""
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=accounts.TOKEN_DAYS * 24 * 60 * 60,
+        httponly=True,
+        samesite="strict",
+        secure=bool(os.environ.get("VERCEL")),  # local development has no https
+    )
+
+
+def user_or_401(conn: psycopg.Connection, token: str | None) -> User:
+    user = accounts.user_for_token(conn, token) if token else None
     if user is None:
         raise HTTPException(401, "missing, wrong or expired token", {"WWW-Authenticate": "Bearer"})
     return user
+
+
+def get_user(conn: Conn, token: SentToken) -> User:
+    return user_or_401(conn, token)
 
 
 Caller = Annotated[str, Depends(limits.caller_address)]
@@ -157,28 +193,33 @@ class Token(BaseModel):
 
 
 @app.post("/api/auth/signup", status_code=201)
-def sign_up(body: SignUp, conn: Conn, caller: Caller) -> Token:
+def sign_up(body: SignUp, conn: Conn, caller: Caller, response: Response) -> Token:
     limits.count(conn, f"signup {caller}", limit=20, minutes=60)
     try:
-        return Token(token=accounts.create_user(conn, body.profile.model_dump(), body.email, body.password))
+        token = accounts.create_user(conn, body.profile.model_dump(), body.email, body.password)
     except accounts.EmailTaken:
         raise HTTPException(409, "an account with this email already exists") from None
     except accounts.BadLocation as error:
         raise HTTPException(422, str(error)) from None
+    remember(response, token)
+    return Token(token=token)
 
 
 @app.post("/api/auth/login")
-def log_in(body: Login, conn: Conn, caller: Caller) -> Token:
+def log_in(body: Login, conn: Conn, caller: Caller, response: Response) -> Token:
     try:
-        return Token(token=accounts.log_in(conn, body.email, body.password, caller))
+        token = accounts.log_in(conn, body.email, body.password, caller)
     except accounts.BadCredentials:
         raise HTTPException(401, "wrong email or password") from None
+    remember(response, token)
+    return Token(token=token)
 
 
 @app.post("/api/auth/logout", status_code=204)
-def log_out(conn: Conn, bearer: Bearer) -> None:
-    if bearer:
-        accounts.log_out(conn, bearer.credentials)
+def log_out(conn: Conn, token: SentToken, response: Response) -> None:
+    if token:
+        accounts.log_out(conn, token)
+    response.delete_cookie(COOKIE)
 
 
 @app.post("/api/eval/token")
@@ -240,6 +281,10 @@ class Confirmation(BaseModel):
     confirmation_id: ConfirmationId
 
 
+class Rating(BaseModel):
+    stars: Stars
+
+
 @app.get("/api/cart")
 def view_cart(user: CurrentUser, conn: Conn) -> cart.Cart:
     return cart.view_cart(conn, user)
@@ -270,6 +315,44 @@ def place_order(body: Confirmation, user: CurrentUser, conn: Conn) -> orders.Pla
     return orders.place_order(conn, user.id, body.confirmation_id)
 
 
+@app.get("/api/orders")
+def recent_orders(user: CurrentUser, conn: Conn) -> list[orders.Order]:
+    return orders.recent_orders(conn, user.id)
+
+
+@app.get("/api/orders/events")
+async def order_events(request: Request, token: SentToken) -> StreamingResponse:
+    """Live tracking as server-sent events: the list of orders again whenever something in it changes.
+
+    Ends when nothing is on its way any more. Takes a connection only for each look, never while
+    waiting, and checks the token each time, so logging out ends the stream.
+    """
+
+    def look() -> list[orders.Order]:
+        with request.app.state.pool.connection() as conn:
+            return orders.recent_orders(conn, user_or_401(conn, token).id)
+
+    now = await run_in_threadpool(look)
+
+    async def events() -> AsyncIterator[str]:
+        latest, sent, end = now, None, time.monotonic() + STREAM_SECONDS
+        yield "retry: 1000\n\n"
+        while True:
+            if latest != sent:
+                yield f"data: {json.dumps(latest)}\n\n"
+                sent = latest
+            if all(order["status"] in orders.FINISHED for order in latest) or time.monotonic() > end:
+                return
+            await asyncio.sleep(WATCH_EVERY_SECONDS)
+            try:
+                latest = await run_in_threadpool(look)
+            except HTTPException:
+                return
+
+    # no-transform: compression would hold events back.
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache, no-transform"})
+
+
 @app.get("/api/orders/{order_id}")
 def track_order(order_id: OrderId, user: CurrentUser, conn: Conn) -> orders.Order:
     return orders.track_order(conn, user.id, order_id)
@@ -278,3 +361,21 @@ def track_order(order_id: OrderId, user: CurrentUser, conn: Conn) -> orders.Orde
 @app.post("/api/orders/{order_id}/cancel")
 def cancel_order(order_id: OrderId, user: CurrentUser, conn: Conn) -> orders.Order:
     return orders.cancel_order(conn, user.id, order_id)
+
+
+@app.put("/api/orders/{order_id}/rating")
+def rate_order(order_id: OrderId, body: Rating, user: CurrentUser, conn: Conn) -> orders.Order:
+    return orders.rate_order(conn, user.id, order_id, body.stars)
+
+
+class ChatTurn(TypedDict):
+    user: User
+    cart: cart.Cart
+    orders: list[orders.Order]
+
+
+@app.post("/api/chat/turn")
+def chat_turn(user: CurrentUser, conn: Conn) -> ChatTurn:
+    """What Genie needs to know before it answers. Counted, because all users share one AI allowance."""
+    limits.count(conn, f"chat {user.id}", limit=30, minutes=60)
+    return {"user": user, "cart": cart.view_cart(conn, user), "orders": orders.recent_orders(conn, user.id)}

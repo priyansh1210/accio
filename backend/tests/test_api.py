@@ -233,3 +233,43 @@ def test_search_and_menu_use_the_logged_in_profile(client):
 )
 def test_bad_catalogue_requests(client, path, code):
     assert client.get(path, headers=sign_up(client)).status_code == code
+
+
+# The web app: a cookie instead of a header
+
+
+def test_web_app_cookie_signs_in_until_log_out(client):
+    sign_up(client)
+    cookie = log_in(client).headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie
+    assert client.get("/api/me").json()["email"] == "asha@example.com"
+    stolen = client.cookies["twiggy_token"]
+    assert client.get("/api/me", headers=bearer("wrong")).status_code == 401  # the header is never ignored
+    assert client.post("/api/auth/logout").status_code == 204
+    assert "twiggy_token" not in client.cookies
+    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/me", headers=bearer(stolen)).status_code == 401  # the token itself is gone too
+
+
+@pytest.mark.parametrize("path, body", [("signup", ACCOUNT), ("login", {"email": "asha@example.com", "password": "correct horse"})])
+def test_cookie_needs_https_on_vercel(client, monkeypatch, path, body):
+    if path == "login":
+        sign_up(client)
+    monkeypatch.setenv("VERCEL", "1")
+    assert "secure" in client.post(f"/api/auth/{path}", json=body).headers["set-cookie"].lower()
+
+
+def test_cookie_does_not_open_the_mcp_server(client):
+    sign_up(client)
+    assert client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).status_code == 401
+
+
+def test_chat_turn_gives_context_and_is_limited(client, shopper, seeded):
+    call = shopper(diet="veg", budget=500)
+    call("POST", "/api/cart/items", dish_id="D0001")
+    turn = call("POST", "/api/chat/turn")
+    assert turn["user"]["diet"] == "veg" and turn["cart"]["items"][0]["dish_id"] == "D0001" and turn["orders"] == []
+    seeded.execute("UPDATE rate_limits SET count = 30 WHERE key = %s", (f"chat {turn['user']['id']}",))
+    call("POST", "/api/chat/turn", 429)
+    shopper()("POST", "/api/chat/turn")  # other users are unaffected
+    assert client.post("/api/chat/turn").status_code == 401

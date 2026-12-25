@@ -44,10 +44,12 @@ def shopper(client):
         body = {"diet": "nonveg", "allergens": [], "city": "Bengaluru"} | profile
         token = client.post("/api/eval/token", json=body).json()["token"]
 
-        def call(method, path, code=200, **json):
+        def call(method, path, code=200, raw=False, **json):
             headers = {"Authorization": f"Bearer {token}"}
             response = client.request(method, path, headers=headers, **({"json": json} if json else {}))
             assert response.status_code == code, response.text
+            if raw:
+                return response.text
             return response.json() if response.content else None
 
         return call

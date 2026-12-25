@@ -1,4 +1,4 @@
-"""Create the tables and load the dataset. Run: python -m app.seed"""
+"""Create the tables, load the dataset and add the demo login. Run: python -m app.seed"""
 
 import json
 import os
@@ -6,6 +6,8 @@ from pathlib import Path
 
 import psycopg
 from psycopg import sql
+
+from app import accounts
 
 BACKEND = Path(__file__).parents[1]
 COLUMNS = {
@@ -18,6 +20,9 @@ COLUMNS = {
         "allergens", "price", "prep_minutes", "rating",
     ],
 }  # fmt: skip
+# Public on purpose: it is in the README, so that reviewers can look around without signing up.
+DEMO_EMAIL, DEMO_PASSWORD = "demo@twiggy.example", "twiggy-genie"
+DEMO_PROFILE = {"address": "12 MG Road", "city": "Bengaluru", "diet": "veg", "allergens": ["peanut"], "budget": 500}
 
 
 def seed(conn: psycopg.Connection) -> None:
@@ -35,7 +40,15 @@ def seed(conn: psycopg.Connection) -> None:
             cur.executemany(query, rows)
 
 
+def add_demo_user(conn: psycopg.Connection) -> None:
+    try:
+        accounts.create_user(conn, DEMO_PROFILE, DEMO_EMAIL, DEMO_PASSWORD)
+    except accounts.EmailTaken:
+        pass  # from an earlier run
+
+
 if __name__ == "__main__":
     with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
         seed(connection)
+        add_demo_user(connection)
     print("Seeded.")
