@@ -130,6 +130,46 @@ test('what nobody sells is not quietly replaced, unless a better search finds it
   expect(model.doStreamCalls.map((call) => call.tools?.some((tool) => tool.name === 'add_to_cart'))).toEqual([true, false, false, true])
 })
 
+test.each<[string, string, object[], boolean]>([
+  ['a cuisine they named is not quietly swapped for another', 'Chinese food, no soy', [{ cuisine: 'Chinese' }, { cuisine: 'Biryani' }], false],
+  ['nor for any dish', 'chinese food', [{ cuisine: 'Chinese' }, { query: 'biryani' }], false],
+  ['nor when they named it one message earlier', 'under 300', [{ cuisine: 'Chinese' }, {}], false],
+  ['a cuisine that the model only guessed does not matter', 'something light', [{ cuisine: 'Healthy' }, {}], true],
+  ['nor does a dish that it only guessed', 'jain food, gluten free', [{ query: 'gujiya' }, {}], true],
+  ['a dish they spelled differently still counts', 'chicken biriyani', [{ query: 'biryani' }, {}], false],
+  ['the dish itself, found elsewhere, is fine', 'a biryani', [{ cuisine: 'Biryani' }, { query: 'biryani' }], true],
+])('%s', async (_, text, [first, second], allowed) => {
+  const { run: ran, tools } = setup()
+  const found = { id: 'R001', name: 'Dosa Point', is_open: true, delivery_fee: 20, dishes: [] }
+  ran.search_restaurants
+    .mockResolvedValueOnce({ structuredContent: { total_restaurants: 0, restaurants: [], blocked_for_safety: [] } })
+    .mockResolvedValue({ structuredContent: { total_restaurants: 1, restaurants: [found], blocked_for_safety: [] } })
+  const model = scripted(calls('search_restaurants', first), calls('search_restaurants', second), calls('ask_user', { question: 'Ok?' }))
+  await run(model, tools, [...(text === 'under 300' ? [say('chinese food'), previewed] : []), say(text)])
+  const names = model.doStreamCalls.at(-1)?.tools?.map((tool) => tool.name)
+  expect(names?.includes('add_to_cart')).toBe(allowed)
+  expect(names?.includes('ask_user')).toBe(allowed) // a question would hide that it is not there
+  expect(names).toContain('offer_dishes')
+})
+
+test.each<[string, boolean]>([['jain food, gluten free', false], ['kuch veg khilao', false], ['something nice', true], ['make it two', true]])('"%s": may it start with a question? %s', async (text, may) => {
+  const model = scripted(calls('search_restaurants'), calls('ask_user', { question: 'Ok?' }))
+  await run(model, setup().tools, [say(text)])
+  expect(model.doStreamCalls.map((call) => call.tools?.some((tool) => tool.name === 'ask_user'))).toEqual([may, true])
+})
+
+test('an offer has to say what is missing, and is sent back once if it does not', async () => {
+  const offer = (reply: string) => calls('offer_dishes', { reason: 'user_asked_about_dishes', reply, dish_ids: [] })
+  const replies = async (...texts: string[]) => {
+    const model = scripted(calls('search_restaurants', { cuisine: 'Chinese' }), ...texts.map(offer), says('unused'))
+    const result = await run(model, setup().tools, [say('chinese food')])
+    return [model.doStreamCalls.length, ((await result.toolResults).at(-1)?.output as { text: string }).text]
+  }
+  expect(await replies('Some snacks:', 'No safe Chinese food, but:')).toEqual([3, 'No safe Chinese food, but:'])
+  expect(await replies('No Chinese food today.')).toEqual([2, 'No Chinese food today.'])
+  expect(await replies('Some snacks:', 'चाइनीज़ नहीं है।')).toEqual([3, 'चाइनीज़ नहीं है।'])
+})
+
 test('it can only offer safe dishes that a search returned, in words written by code', async () => {
   const { run: ran, tools } = setup()
   const dish = { price: 90, veg_type: 'veg', jain_friendly: true, spice_level: 1, rating: 4, eta_minutes: 20 }

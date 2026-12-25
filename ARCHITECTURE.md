@@ -93,14 +93,14 @@ A prompt is a request; a model can ignore it or be talked out of it. So the rule
 
 ### How Genie decides to ask or to act
 
-It asks one question only if there is nothing to go on: no dish, cuisine, taste, meal or restaurant, or an "it" that refers to nothing. Otherwise it acts, because a preview costs the user nothing and is easy to change. Asking is itself a tool (`ask_user`), so each turn starts with a visible choice between asking and looking something up. That also stops the model from naming dishes that do not exist.
+It asks one question only if there is nothing to go on: no dish, cuisine, taste, diet, meal or restaurant, or an "it" that refers to nothing. Otherwise it acts, because a preview costs the user nothing and is easy to change. Asking is itself a tool (`ask_user`), so each turn starts with a visible choice between asking and looking something up. That also stops the model from naming dishes that do not exist. If the message names a diet ("jain food"), the first step cannot be a question.
 
 Listing dishes instead of choosing one is a tool as well (`offer_dishes`), and the model has to give a reason: the user asked about dishes, what they want is unsafe for them, or nobody sells it. After a search the model must call a tool and cannot simply write text.
 
 Two more rules came out of the evals:
 
 - **Genie cannot invent dishes in a list.** The smallest model once offered "Mutton Biryani (omit mutton)" to a vegetarian. Now the model passes on only the ids of dishes that a search returned in this answer, and code writes the names, prices and times.
-- **Nothing is replaced quietly.** If everything the user asked for by name comes back empty, `add_to_cart` is not offered to the model. It has to suggest alternatives and let the user choose.
+- **Nothing is replaced quietly.** If the dish or the cuisine the user asked for by name comes back empty, `add_to_cart` and `ask_user` are not offered to the model. Only what the user wrote counts, because the models also guess dishes and cuisines. The reply also has to name what is missing, or code sends it back once. It has to suggest alternatives and let the user choose.
 
 ### Safety rules
 

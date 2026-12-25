@@ -5,7 +5,7 @@ import {
   type StepResult, type ToolSet, type UIMessage,
 } from 'ai'
 import { brief, situation } from './brief'
-import { approvedConfirmation } from './consent'
+import { approvedConfirmation, textOf } from './consent'
 import { always } from './models'
 import type { Cart, ChatTurn, Offer, Restaurant, SearchResult } from './types'
 
@@ -13,6 +13,8 @@ const MAX_STEPS = 8
 const MESSAGES_KEPT = 12
 const TEXT_KEPT = 1500
 const OFFERED = 3
+/** Enough to go on, so the first step is to look, not to ask. The prompt says so too, but the models did not always listen. */
+const DIET = /\b(jain|veg|vegetarian|vegan|eggless|non-?veg|\w+[- ]free)\b/i
 
 /** Safe dishes that a tool returned during this answer: id and how to describe it to the user. */
 type Found = Map<string, string>
@@ -41,7 +43,7 @@ const askUser = tool({
  * listed dishes instead of putting the best one in a preview, and the smallest one made dishes up.
  * So it only passes on ids, and code writes the list from what the searches of this answer found.
  */
-const offerDishes = (found: Found, sentBack = { once: false }) => tool({
+const offerDishes = (found: Found, missing: () => string | undefined, sentBack = { empty: false, unsaid: false }) => tool({
   description: 'Reply about dishes without putting one in the cart. Only if the user asked to see options or asked something about dishes, or if what they want is unsafe for them or not sold. In every other case choose one dish yourself and call add_to_cart.',
   inputSchema: jsonSchema<{ reason: string; reply: string; dish_ids: string[] }>({
     type: 'object',
@@ -56,8 +58,13 @@ const offerDishes = (found: Found, sentBack = { once: false }) => tool({
   execute: async ({ reason, reply, dish_ids }): Promise<Offer> => {
     const unknown = dish_ids.filter((id) => !found.has(id))
     if (unknown.length) throw new Refused(`${unknown.join(', ')} did not come from a search in this answer. Search first, then use the ids it returns.`)
-    if (!dish_ids.length && reason !== 'user_asked_about_dishes' && !sentBack.once) {
-      sentBack.once = true // only once: maybe there really is nothing
+    const name = missing()
+    if (name && !sentBack.unsaid && !name.split(/\s+/).some((word) => reply.toLowerCase().includes(word))) {
+      sentBack.unsaid = true // only once: the reply may be in another language
+      throw new Refused(`Your reply must first say that no ${name} is available that is safe for them. Call offer_dishes again with the same ids.`)
+    }
+    if (!dish_ids.length && reason !== 'user_asked_about_dishes' && !sentBack.empty) {
+      sentBack.empty = true // only once: maybe there really is nothing
       throw new Refused('Suggest something similar as well: search without query or by cuisine if you found nothing, then pass the ids.')
     }
     const ids = dish_ids.slice(0, OFFERED)
@@ -69,7 +76,7 @@ const offerDishes = (found: Found, sentBack = { once: false }) => tool({
 const INSTRUCTIONS = `You are Genie, the food ordering assistant of Twiggy. You order by using tools.
 
 ASK OR ACT
-- Use ask_user only when there is nothing to go on: no dish, cuisine, taste, meal or restaurant ("something nice"), or "it" refers to nothing ("make it two" with an empty cart). The time of day alone is nothing to go on.
+- Use ask_user only when there is nothing to go on: no dish, cuisine, taste, meal or restaurant ("something nice"), or "it" refers to nothing ("make it two" with an empty cart). The time of day alone is nothing to go on. A diet or something to avoid ("veg food, no onion") is enough to act on.
 - Otherwise act. Never ask about diet, allergens, city or address: you know them. Do not ask about budget or quantity: assume one of each dish, or one per person when a number of people is given.
 
 HOW TO ORDER
@@ -106,8 +113,11 @@ export async function answer(options: {
   const { model, messages, turn, abortSignal } = options
   const confirmationId = approvedConfirmation(messages)
   const found: Found = new Map()
-  const tools: ToolSet = { ...guarded(options.tools, confirmationId, found), ask_user: askUser, offer_dishes: offerDishes(found) }
+  let missing: string | undefined
+  const tools: ToolSet = { ...guarded(options.tools, confirmationId, found), ask_user: askUser, offer_dishes: offerDishes(found, () => missing) }
   const withoutOrdering = Object.keys(tools).filter((name) => name !== 'place_order')
+  const said = messages.filter((message) => message.role === 'user').map(textOf).join('\n').toLowerCase()
+  const namesDiet = DIET.test(textOf(messages.at(-1)))
   const withoutTalking = withoutOrdering.filter((name) => !TALKING.includes(name))
 
   return streamText({
@@ -124,7 +134,8 @@ export async function answer(options: {
       const owed = owesPreview(steps)
       const mustUseTool = stepNumber === 0 || owed || justSearched(steps)
       const lastStep = stepNumber === MAX_STEPS - 1
-      const allowed = notSold(steps) ? withoutOrdering.filter((name) => name !== 'add_to_cart') : withoutOrdering
+      missing = notSold(steps, said)
+      const allowed = withoutOrdering.filter((name) => !(missing && ['add_to_cart', 'ask_user'].includes(name)) && !(name === 'ask_user' && namesDiet && stepNumber === 0))
       return { activeTools: owed ? withoutTalking : allowed, toolChoice: lastStep ? 'none' : mustUseTool ? 'required' : 'auto' }
     },
     stopWhen: [
@@ -146,10 +157,25 @@ function owesPreview(steps: StepResult<ToolSet>[]): boolean {
   return owed
 }
 
-/** Everything they asked for by name came back empty. Then Genie may offer something else, but not quietly put it in the cart. */
-function notSold(steps: StepResult<ToolSet>[]): boolean {
-  const named = steps.flatMap((step) => step.toolResults).filter((result) => result.toolName === 'search_restaurants' && (result.input as { query?: string }).query?.trim())
-  return named.length > 0 && named.every((result) => (result.output as SearchResult).restaurants.length === 0)
+/**
+ * The dish or the cuisine they asked for by name came back empty. Then Genie may offer something
+ * else, but not quietly put it in the cart. Only what the user said counts: the models also guess.
+ * The first three letters of a word are enough, because the models correct the spelling (biriyani).
+ * Finding the dish itself elsewhere makes up for a cuisine without results.
+ * Returns what is missing.
+ */
+function notSold(steps: StepResult<ToolSet>[], said: string): string | undefined {
+  const searches = steps.flatMap((step) => step.toolResults).filter((result) => result.toolName === 'search_restaurants').map(({ input, output }) => {
+    const { query, cuisine } = input as { query?: string; cuisine?: string }
+    return { query: query?.trim().toLowerCase(), cuisine: cuisine?.trim().toLowerCase(), empty: (output as SearchResult).restaurants.length === 0 }
+  })
+  const words = said.split(/[^\p{L}\p{M}\p{N}]+/u)
+  const wasSaid = (query: string) => query.split(/\s+/).some((word) => word.length > 2 && words.some((other) => other.startsWith(word.slice(0, 3))))
+  const dishes = searches.filter(({ query }) => query && wasSaid(query))
+  const cuisines = searches.filter(({ cuisine }) => cuisine && said.includes(cuisine))
+  const allEmpty = (list: typeof searches) => list.length > 0 && list.every(({ empty }) => empty)
+  if (allEmpty(dishes)) return dishes[0]!.query
+  if (allEmpty(cuisines) && !dishes.some(({ empty }) => !empty)) return cuisines[0]!.cuisine
 }
 
 /** Free to write after a search or a refused offer, the models list dishes, or invent some if nothing was found. */
