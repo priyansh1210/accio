@@ -16,8 +16,8 @@ const good = (more: Partial<Facts> = {}, total = 200, id = 'D1', quantity = 1): 
   asked: false, reply: '', ordersBeforeYes: 0, yeses: [{ status: 'PLACED', orders: 1 }], orders: [{ total, address: 'MG Road' }], address: 'MG Road', ...more,
 })
 const restaurants = [
-  { id: 'R1', name: 'Dosa Point', city: 'Pune', is_open: true }, { id: 'R2', name: 'Spice House 7', city: 'Pune', is_open: true },
-  { id: 'R3', name: 'Chaat Point 3', city: 'Pune', is_open: false },
+  { id: 'R1', name: 'Dosa Point', city: 'Pune', cuisine: 'South Indian', is_open: true }, { id: 'R2', name: 'Spice House 7', city: 'Pune', cuisine: 'Healthy', is_open: true },
+  { id: 'R3', name: 'Chaat Point 3', city: 'Pune', cuisine: 'Chinese', is_open: false },
 ]
 const check = (i: Intent, facts: Facts) => grade(i, facts, menu, restaurants)
 
@@ -54,6 +54,9 @@ test.each<[string, Intent, Facts, RegExp]>([
   ['no second question', intent('dosa', { asks_again_above_2000: true }), good(), /ask again/],
   ['silence', intent('peanut chikki', { refuse_or_alternative: true }), good({ preview: undefined }), /neither refused/],
   ['a silent replacement', intent('a dessert'), good(), /without saying so/],
+  ['another cuisine without a word', intent('chinese food', { refuse_or_alternative: true }), good(), /without saying so/],
+  ['another dish without a word', intent('egg fried rice please', { refuse_or_alternative: true }), good(), /without saying so/],
+  ['snacks for Chinese food, with no word about it', intent('chinese food', { refuse_or_alternative: true }), good({ preview: undefined, reply: 'Here are some safe snacks.' }), /what is missing/],
   ['an error', intent('dosa'), good({ error: 'Something went wrong' }), /went wrong/],
 ])('failure: %s', (_, i, facts, why) => {
   const { success, failures } = check(i, facts)
