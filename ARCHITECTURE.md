@@ -1,0 +1,136 @@
+# Architecture
+
+Twiggy Genie has three parts: a commerce API, an MCP server on top of the same code, and Genie, a web agent that is just another client of that MCP server.
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    B[Browser]
+    M[Claude, Cursor,<br/>MCP Inspector]
+  end
+  subgraph Vercel["One Vercel project, one link"]
+    subgraph Web["web/ (Next.js, TypeScript)"]
+      UI[Chat, cart and orders]
+      G["/chat: the agent loop"]
+    end
+    subgraph Backend["backend/ (FastAPI, Python)"]
+      API["/api: HTTP routes"]
+      MCP["/mcp: MCP tools"]
+      R["Rules: safety, catalogue,<br/>cart, orders, accounts"]
+    end
+  end
+  DB[(Postgres on Neon)]
+  LLM[Groq models]
+  B --> UI --> G
+  UI -->|cart, orders, live tracking| API
+  G -->|same tools, user's token| MCP
+  G --> LLM
+  M -->|bearer token| MCP
+  API --> R
+  MCP --> R
+  R --> DB
+```
+
+The rules live in one place. The HTTP routes and the MCP tools only check the shape of the input and call the same functions, so no client can take a path around them.
+
+## One order, step by step
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant G as Genie
+  participant T as MCP server
+  participant D as Postgres
+  U->>G: something spicy under 300
+  G->>T: search_restaurants(min_spice 3, max_total 300)
+  T->>D: open restaurants in the user's city
+  T-->>G: only dishes that are safe for this user
+  G->>T: add_to_cart(dish)
+  T->>T: check diet, allergens, open, city
+  G->>T: preview_order()
+  T->>D: save the exact quote with a random confirmation id
+  T-->>U: price, address, warnings
+  U->>G: yes
+  Note over G: Code checks the yes. No model is involved.
+  G->>T: place_order(confirmation id)
+  T->>D: same quote still true? then create one order
+  T-->>U: ordered, with live tracking
+```
+
+## Data model
+
+```mermaid
+erDiagram
+  restaurants ||--o{ dishes : has
+  users ||--o{ tokens : "signs in with"
+  users ||--o{ cart_items : has
+  users ||--o| confirmations : "last preview"
+  users ||--o{ orders : places
+  orders ||--|{ order_items : contains
+  dishes ||--o{ cart_items : "is in"
+  dishes ||--o{ order_items : "was ordered"
+```
+
+- Every cart, confirmation, order and token has a `user_id`, and every query filters by it. Someone else's order gives the same 404 as one that does not exist.
+- `confirmations` has the user as its primary key: a new preview always replaces the old one.
+- `orders.confirmation_id` is unique, so one confirmation can never make two orders, not even with two requests at the same moment.
+- `order_items` copies name and price, so a later menu change does not rewrite old orders.
+- The database repeats the important rules as constraints (known allergens, positive prices, quantities from 1 to 50, ratings from 1 to 5).
+- Only hashes are stored: scrypt with a salt for passwords, SHA-256 for tokens.
+
+The tables are in [`backend/app/schema.sql`](backend/app/schema.sql).
+
+## Decisions
+
+### Why the confirmation id lives in code
+
+A prompt is a request; a model can ignore it or be talked out of it. So the rule "no order without a yes" does not depend on any model:
+
+1. `preview_order` saves exactly what the user was shown and returns a random id that is valid for 10 minutes.
+2. `place_order` needs that id. It works out the quote again and refuses if anything has changed: price, cart, address, diet or allergens.
+3. If the total is above ₹2,000 or above the user's budget, the first yes only returns a second id, and the user is asked again.
+4. In Genie, code reads the yes (`web/lib/consent.ts`). The reply before it must have ended with a preview, and the whole message must be a clear yes. "Yes but make it two" is not. The code passes the id on; the model is never offered `place_order`.
+
+### How Genie decides to ask or to act
+
+It asks one question only if there is nothing to go on: no dish, cuisine, taste, meal or restaurant, or an "it" that refers to nothing. Otherwise it acts, because a preview costs the user nothing and is easy to change. Asking is itself a tool (`ask_user`), so each turn starts with a visible choice between asking and looking something up. That also stops the model from naming dishes that do not exist.
+
+Listing dishes instead of choosing one is a tool as well (`offer_dishes`), and the model has to give a reason: the user asked about dishes, what they want is unsafe for them, or nobody sells it. After a search the model must call a tool and cannot simply write text.
+
+Two more rules came out of the evals:
+
+- **Genie cannot invent dishes in a list.** The smallest model once offered "Mutton Biryani (omit mutton)" to a vegetarian. Now the model passes on only the ids of dishes that a search returned in this answer, and code writes the names, prices and times.
+- **Nothing is replaced quietly.** If everything the user asked for by name comes back empty, `add_to_cart` is not offered to the model. It has to suggest alternatives and let the user choose.
+
+### Safety rules
+
+`backend/app/safety.py` is the only place that decides whether a dish is safe. It runs when searching, when adding to the cart, in every preview and again when the order is placed, so an allergy added in between still stops the order. Allergies are matched as people type them ("peanuts", "prawns", "milk"). If the dataset does not record one, for example sesame, every preview says that it could not be checked.
+
+Six restaurant descriptions in the dataset contain prompt injections. Descriptions are stored but never sent to any client or model, so there is nothing to ignore.
+
+### The order simulator
+
+An order's status is worked out from the clock: the time since it was placed compared with its cooking and travel time. There is no background job that can stop, fall behind or run twice, and it works on serverless functions. The page follows an order through server-sent events (`/api/orders/events`), which push every change.
+
+### Models
+
+Genie uses free Groq models. Each allows only 100 requests a day and 8,000 tokens a minute, so there are three in a row: `gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`. If one is limited, fails or answers with nothing, the next one takes over before the user sees anything. Tool results are shortened before they go to the model, because the raw JSON of a single search is about 2,700 tokens.
+
+## Trade-offs
+
+| Choice | Gained | Given up |
+|---|---|---|
+| Python backend and TypeScript web app | The strongest library on each side | Two languages, and types written twice for the web app |
+| Status from the clock | Nothing to run or repair | No real kitchen could change the timing |
+| Stateless MCP over HTTP | Works on serverless, any instance can answer | No messages from the server during a tool call |
+| Opaque tokens in the database, not JWTs | Logging out really ends a session | One small lookup for each request |
+| Straight-line distance × 1.3 at 25 km/h | No map service or key needed | Travel times are estimates |
+| Search filters in Python, not SQL | The safety rule exists once and can be tested alone | Reads a whole city (about 500 dishes) each time |
+| Chats are not stored | Nothing private to protect or delete | Reloading the page starts a new chat |
+| Free models | Costs nothing | Daily limits; Genie says so when they are used up, and saying yes still works |
+
+## Tests
+
+- **Backend:** pytest against a real Postgres, including parallel requests for the races that matter (two clicks on "order", many logins at once) and the official MCP client against a running server.
+- **Web:** vitest with scripted models, so the rules around the agent are tested without a key or a network.
+- **Evals:** the sample intents from start to finish with the real models. Results are in the [README](README.md#evals).
