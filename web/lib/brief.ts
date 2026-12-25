@@ -1,0 +1,94 @@
+import { mealAt, usual } from './ideas'
+import type { Cart, ChatTurn, Dish, Order, Placed, Restaurant, SearchResult } from './types'
+
+/**
+ * Short text versions of tool results for the model. The raw JSON of one search is about 2,700
+ * tokens and is sent again on every step, but the free plan allows 8,000 tokens a minute.
+ */
+
+const RESTAURANTS = 6
+const DISHES_EACH = 4
+const PAST_ORDERS = 5
+
+export function brief(tool: string, output: unknown): string {
+  switch (tool) {
+    case 'search_restaurants':
+      return search(output as SearchResult)
+    case 'get_menu':
+      return menu(output as Restaurant)
+    case 'preview_order':
+      return `The user now sees this preview:\n${cart(output as Cart)}`
+    case 'place_order':
+      return placed(output as Placed)
+    case 'track_order':
+    case 'cancel_order':
+      return order(output as Order)
+    default:
+      return cart(output as Cart)
+  }
+}
+
+function search({ total_restaurants, restaurants, blocked_for_safety }: SearchResult): string {
+  if (restaurants.length === 0) {
+    return blocked_for_safety.length
+      ? `Nothing safe matches. Ruled out: ${blocked_for_safety.join('; ')}. Search by cuisine to find safe alternatives.`
+      : 'Nothing matches. For something similar, search again without query, by cuisine or veg_only, and keep the limits the user stated.'
+  }
+  const shown = restaurants.slice(0, RESTAURANTS)
+  return [
+    `${total_restaurants} restaurants match, best ${shown.length} shown:`,
+    ...shown.flatMap((r) => [heading(r), ...r.dishes.slice(0, DISHES_EACH).map(dish)]),
+  ].join('\n')
+}
+
+function menu(restaurant: Restaurant): string {
+  const safe = restaurant.dishes.filter((d) => !d.blocked_reasons?.length)
+  const hidden = restaurant.dishes.length - safe.length
+  return [heading(restaurant), ...safe.map(dish), ...(hidden ? [`${hidden} dishes are unsafe for this user`] : [])].join('\n')
+}
+
+function heading(r: Restaurant): string {
+  const delivery = r.delivery_fee === null ? 'does not deliver to this user' : `delivery ₹${r.delivery_fee}`
+  return `${r.id} ${r.name}: ${r.cuisine}, rated ${r.rating}, ${delivery}${r.is_open ? '' : ', CLOSED'}`
+}
+
+function dish(d: Dish): string {
+  const type = d.jain_friendly ? `${d.veg_type}, jain` : d.veg_type
+  const eta = d.eta_minutes === null ? '' : `, ${d.eta_minutes} min`
+  return `- ${d.id} ${d.name}: ₹${d.price}, spice ${d.spice_level}/5, ${type}, rated ${d.rating}${eta}`
+}
+
+export function cart(c: Cart): string {
+  if (c.items.length === 0) return 'The cart is empty.'
+  return [
+    `Cart from ${c.restaurant_id} ${c.restaurant_name}:`,
+    ...c.items.map((i) => `- ${i.quantity} x ${i.dish_id} ${i.name}, ₹${i.unit_price} each`),
+    `Total ₹${c.total} with ₹${c.delivery_fee} delivery, ${c.eta_minutes} min`,
+    ...[...c.problems, ...c.warnings],
+  ].join('\n')
+}
+
+function order(o: Order): string {
+  const items = o.items.map((i) => `${i.quantity} x ${i.dish_id} ${i.name}`).join(', ')
+  const left = o.minutes_left > 0 ? `, ${o.minutes_left} min left` : ''
+  const stars = o.rating ? `, the user rated it ${o.rating}/5` : ''
+  return `${o.order_id} from ${o.restaurant_name}: ${o.status}${left}, ₹${o.total}, ${items}${stars}`
+}
+
+function placed(result: Placed): string {
+  return result.status === 'NEEDS_SECOND_CONFIRMATION'
+    ? `Not ordered yet. The user has been asked to confirm again: ${result.message}`
+    : `Ordered. ${order(result)}`
+}
+
+export function situation({ user, cart: now, orders }: ChatTurn): string {
+  const allergens = [...user.allergens, ...user.untracked_allergens.map((a) => `${a} (Twiggy cannot check this one)`)]
+  const favourite = usual(orders)
+  return [
+    `City: ${user.city}. Diet: ${user.diet}. Allergens: ${allergens.join(', ') || 'none'}. Budget: ${user.budget === null ? 'not set' : `₹${user.budget}, which is not a limit: above it the app asks for a second yes`}.`,
+    cart(now),
+    favourite ? `Their usual: ${favourite.dish_id} ${favourite.name} from ${favourite.restaurant_name}.` : 'They have no usual yet.',
+    `It is time for: ${mealAt(new Date())}.`,
+    orders.length ? `Past orders, newest first:\n${orders.slice(0, PAST_ORDERS).map((o) => `- ${order(o)}`).join('\n')}` : 'No past orders.',
+  ].join('\n\n')
+}
