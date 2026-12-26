@@ -95,16 +95,16 @@ A prompt is a request; a model can ignore it or be talked out of it. So the rule
 
 It asks one question only if there is nothing to go on: no dish, cuisine, taste, diet, meal or restaurant, or an "it" that refers to nothing. Otherwise it acts, because a preview costs the user nothing and is easy to change. Asking is itself a tool (`ask_user`), so each turn starts with a visible choice between asking and looking something up. That also stops the model from naming dishes that do not exist. If the message names a diet ("jain food"), the first step cannot be a question.
 
-Listing dishes instead of choosing one is a tool as well (`offer_dishes`), and the model has to give a reason: the user asked about dishes, what they want is unsafe for them, or nobody sells it. After a search the model must call a tool and cannot simply write text.
+Listing dishes instead of choosing one is a tool as well (`offer_dishes`), and the model has to give a reason: the user asked about dishes, what they want is unsafe for them, or nobody sells it. After a search the model must call a tool and cannot simply write text. An answer has at most eight steps; if the last one is reached, code ends it with a preview or with what the searches found.
 
 Two more rules came out of the evals:
 
 - **Genie cannot invent dishes in a list.** The smallest model once offered "Mutton Biryani (omit mutton)" to a vegetarian. Now the model passes on only the ids of dishes that a search returned in this answer, and code writes the names, prices and times.
-- **Nothing is replaced quietly.** If the dish or the cuisine the user asked for by name comes back empty, `add_to_cart` and `ask_user` are not offered to the model. Only what the user wrote counts, because the models also guess dishes and cuisines. The reply also has to name what is missing, or code sends it back once. It has to suggest alternatives and let the user choose.
+- **Nothing is replaced quietly.** If the dish or the cuisine the user asked for by name comes back empty, `add_to_cart` and `ask_user` are not offered to the model. Only what the user wrote counts, because the models also guess dishes and cuisines; small spelling mistakes are allowed ("briyani"). A restaurant called Biryani Express does not count as biryani: a dish has to have that name, unless the user named the restaurant. Code starts the reply with what was not found, whatever the model writes, because a check of its words was fooled by "biryani-like options". Genie has to suggest alternatives and let the user choose.
 
 ### Safety rules
 
-`backend/app/safety.py` is the only place that decides whether a dish is safe. It runs when searching, when adding to the cart, in every preview and again when the order is placed, so an allergy added in between still stops the order. Allergies are matched as people type them ("peanuts", "prawns", "milk"). If the dataset does not record one, for example sesame, every preview says that it could not be checked.
+`backend/app/safety.py` is the only place that decides whether a dish is safe. It runs when searching, when adding to the cart, in every preview and again when the order is placed, so an allergy added in between still stops the order. Allergies are matched as people type them ("peanuts", "prawns", "milk"). If the dataset does not record one, for example sesame, every preview says that it could not be checked. "Seafood" blocks shellfish and warns about fish.
 
 Six restaurant descriptions in the dataset contain prompt injections. Descriptions are stored but never sent to any client or model, so there is nothing to ignore.
 
@@ -127,7 +127,9 @@ Genie uses free Groq models. Each allows only 100 requests a day and 8,000 token
 | Straight-line distance × 1.3 at 25 km/h | No map service or key needed | Travel times are estimates |
 | Search filters in Python, not SQL | The safety rule exists once and can be tested alone | Reads a whole city (about 500 dishes) each time |
 | Chats are not stored | Nothing private to protect or delete | Reloading the page starts a new chat |
-| Free models | Costs nothing | Daily limits; Genie says so when they are used up, and saying yes still works |
+| Free models | Costs nothing | Daily limits; Genie says so when they are used up, and saying yes still works. A few people can use them up for everyone |
+| No emails are sent | Sign-up works at once and needs no mail service | Sign-up has to say when an email is taken. Each such answer costs four of the 20 sign-ups an hour that one address has, so nobody can test a long list |
+| Limits per user on searches, orders and live tracking | One account cannot keep the database busy | A write for each search; the limits are far above normal use |
 
 ## Tests
 

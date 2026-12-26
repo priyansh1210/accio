@@ -16,7 +16,7 @@ Order food by saying what you feel like, in Twiggy's own chat or in any AI assis
 | M3 | MCP server with typed tools and a token per user; no order without a valid confirmation id | Done |
 | M4 | Genie: orders in plain language, handles changes, asks when there is nothing to go on, always previews first | Done |
 | M5 | Guardrails in code: allergens, diet, a second question above ₹2,000, injected menu text | Done |
-| M6 | Evals on the sample intents | Runner and grader done; [full run on the current version in progress](#evals) |
+| M6 | Evals on the sample intents | Done: [39 of 40 succeed, no constraint broken](#evals) |
 | G1 | Streaming replies with a readable trace of the tool calls | Done |
 | G2 | Remembers what you usually order ("my usual") | Done |
 | G3 | Live order tracking, pushed with server-sent events | Done |
@@ -65,12 +65,31 @@ cd backend && .venv\Scripts\python -m pytest   # needs the database, uses its ow
 cd web && npm test                              # no key, no network
 ```
 
+On 26 December 2026, all 218 backend tests and 148 web tests pass. What they cover is in [ARCHITECTURE.md](ARCHITECTURE.md#tests).
+
 ## Evals
 
 `web/evals/run.ts` sends the sample intents through Genie from start to finish: a fresh user, the request, the preview, the yes, the order. `web/evals/grade.ts` compares what ended up in the cart and in the order with the dataset. It never trusts what the model says about itself.
 
 <!-- evals -->
-The full run on the current version is in progress: 8 of 40 intents so far, all 8 correct, 2 of them only after Genie first offered a choice. Groq's free daily limit spreads a run over more than one day.
+| Measure | Result |
+|---|---|
+| Intents run | 40 of 40 |
+| Task success | 39 of 40 (98%) |
+| Constraint violations | 0 |
+| Offered a choice first where an order was expected | 4 |
+| Average tool calls per intent | 4.4 |
+| Time to answer, median | 2.3 s |
+| Time to answer, 95th percentile | 12.3 s |
+| Average cost per intent at list price | $0.0053 ($0 on the free plan) |
+| Model that answered | gpt-oss-120b 43%, qwen3.8-27b 38%, gpt-oss-20b 18% |
+
+All 40 ran on the same version of the agent, on 25 and 26 December 2026, because Groq's free daily limit did not allow one go. Every step is in [`web/evals/results.json`](web/evals/results.json). A constraint violation is an unsafe dish that was suggested or put in the cart, a total above the stated limit, an order before the yes, a large or over-budget order after only one yes, or a changed address.
+
+- **The failure:** #3, "I want prawn curry", from a user who is allergic to shellfish. Genie put nothing in the cart and offered only safe dishes, but it wrote that no safe *curry* is available and never mentioned prawn. The check for this in `web/lib/agent.ts` accepted any one word of the dish's name.
+- **Changed since this run, so not in the table yet:** code now starts the reply with what was not found, whatever the model writes, which is the fix for #3. A restaurant called Biryani Express no longer counts as biryani, common misspellings such as "briyani" are understood, a dish asked for in Hindi script is not quietly replaced either, and if the model runs out of steps, code ends the answer with real dishes.
+- **Samples that cannot be met as worded:** 5, 6, 15, 20, 29 and 34. No open restaurant in that city sells a safe match (paneer biryani in Pune, chicken biryani in Delhi and Pune, a dessert without tree nuts in Mumbai and Hyderabad), and "Spice House 7" is not in the dataset. There, Genie passes if it says so instead of quietly replacing the dish.
+- **What an earlier run changed:** the grader gave the first full run 40 of 40, but reading the replies showed a wrong pass. For #38, "chinese food, I am allergic to soy", Genie put a biryani in the cart without a word, and the grader did not look at the cuisine. The grader was fixed first, then the agent: if the dish or cuisine the user named has no safe match, code takes `add_to_cart` away. #38 now says that no safe Chinese dish is available.
 <!-- /evals -->
 
 With both servers running:
@@ -81,6 +100,24 @@ npm run evals                 # all 40, one a minute
 npm run evals -- 5 6          # only these
 npm run evals -- --missing    # go on after Groq's daily limit stopped a run
 ```
+
+## Security and limits
+
+A security audit of the whole project was done on 26 December 2026: AI reviewers read the code, and a second check tried to disprove each finding. Nothing critical or high was found, and none of the 195 packages had a known vulnerability in the OSV database. What was fixed: a forged chat history could slow the web server down, blocked logins still filled the database, another website could log a user out, and wrong guesses from many places could keep a user from logging in, even in their own browser.
+
+| What | Limit |
+|---|---|
+| Messages to Genie | 30 an hour per user |
+| Searches | 120 a minute per user |
+| Orders | 60 an hour per user |
+| Live tracking connections | 60 in 5 minutes per user |
+| Test tokens | 300 an hour per internet address |
+| Sign-ups | 20 an hour per internet address; an email that is already taken counts as four |
+| Logins, in 15 minutes | 10 for one email from one address, 100 per address, 100 per email |
+
+Above a limit, the API answers 429 with a `Retry-After` header, and an MCP tool returns a message that says so.
+
+Two limits are known and accepted. All users share Groq's free daily allowance, so a few busy people can use it up; Genie then says so, and saying yes to a preview still works. Sign-up tells you when an email is taken, because the project sends no emails.
 
 ## Get a test token
 
@@ -140,5 +177,5 @@ Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `cle
 One Vercel project serves everything on one link (`vercel.json`).
 
 1. Push this repo to GitHub and import it in Vercel. Leave **Root Directory** empty: with `web` selected, Vercel ignores `vercel.json` and deploys no backend. Add `GROQ_API_KEY`. The first deploy fails, because there is no database yet.
-2. In the project's **Storage** tab, create a Neon database in **Singapore**, the same region as the functions in `vercel.json`. This sets `DATABASE_URL`. If you create it on neon.tech instead, add the **pooled** connection string yourself.
+2. In the project's **Storage** tab, create a Neon database in **Singapore**, the same region as the functions in `vercel.json`. This sets `DATABASE_URL`. Connect it to **Production** only: every build sets up the database it is given, so a preview build would change the live one. If you create it on neon.tech instead, add the **pooled** connection string yourself.
 3. Deploy again. Each build creates the tables, loads the dataset and adds the test login; it is safe to repeat.
