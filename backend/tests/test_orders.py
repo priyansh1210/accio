@@ -325,6 +325,23 @@ def test_live_tracking_pushes_each_change_until_delivery(shopper, seeded, monkey
     assert events[-1] == call("GET", "/api/orders")
 
 
+@pytest.mark.parametrize("key, limit, method, path, body", [
+    ("search", 120, "GET", "/api/restaurants", {}),
+    ("order", 60, "POST", "/api/orders", {"confirmation_id": "x" * 22}),
+    ("stream", 60, "GET", "/api/orders/events", {}),
+])  # fmt: skip
+def test_heavy_requests_are_limited_per_user(shopper, seeded, key, limit, method, path, body):
+    call, other = shopper(), shopper()
+    allowed = 409 if key == "order" else 200
+    call(method, path, allowed, raw=True, **body)
+    user = call("GET", "/api/me")["id"]
+    changed = seeded.execute("UPDATE rate_limits SET count = %s WHERE key = %s", (limit - 1, f"{key} {user}"))
+    assert changed.rowcount == 1
+    call(method, path, allowed, raw=True, **body)
+    assert "Too many" in call(method, path, 429, **body)["detail"]
+    other(method, path, allowed, raw=True, **body)
+
+
 def test_live_tracking_ends_with_the_time_limit_or_the_login(shopper, monkeypatch):
     monkeypatch.setattr("app.main.WATCH_EVERY_SECONDS", 0.05)
     call = shopper()

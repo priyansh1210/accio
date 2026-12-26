@@ -17,7 +17,7 @@ from mcp.types import ToolAnnotations
 from psycopg_pool import ConnectionPool
 from starlette.applications import Starlette
 
-from app import accounts, cart, catalogue, orders
+from app import accounts, cart, catalogue, limits, orders
 from app.accounts import User
 from app.inputs import (
     ConfirmationId,
@@ -74,7 +74,7 @@ def build_mcp(pool: ConnectionPool) -> tuple[MCPServer, Starlette]:
         try:
             with pool.connection() as conn:
                 yield conn, UUID(get_access_token().client_id)
-        except (cart.Refused, catalogue.NotFound, catalogue.BadFilter) as error:
+        except (cart.Refused, catalogue.NotFound, catalogue.BadFilter, limits.TooMany) as error:
             raise ToolError(str(error)) from error
 
     server = StrictServer(
@@ -103,6 +103,7 @@ def build_mcp(pool: ConnectionPool) -> tuple[MCPServer, Starlette]:
         If nothing safe matches, blocked_for_safety says what was ruled out and why.
         """
         with signed_in() as (conn, user_id):
+            limits.count_search(conn, user_id)
             return catalogue.search_restaurants(
                 conn,
                 accounts.get_user(conn, user_id),

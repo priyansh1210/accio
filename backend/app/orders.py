@@ -9,6 +9,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from app import limits
 from app.accounts import lock_user
 from app.cart import Cart, Refused, clear_cart, view_cart
 from app.catalogue import NotFound
@@ -82,6 +83,7 @@ def preview_order(conn: psycopg.Connection, user_id: UUID) -> Preview:
 
 def place_order(conn: psycopg.Connection, user_id: UUID, confirmation_id: str) -> Placed:
     """Place the previewed order, or ask a second time if it is large or over budget."""
+    limits.count(conn, f"order {user_id}", limit=60, minutes=60)  # orders are kept for good
     with conn.transaction():
         user = lock_user(conn, user_id)
         used = conn.execute(

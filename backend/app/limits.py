@@ -1,7 +1,8 @@
-"""Limits on what someone can do before we know who they are."""
+"""Limits on what one caller or one user can do."""
 
 import ipaddress
 import os
+from uuid import UUID
 
 import psycopg
 from starlette.requests import Request
@@ -13,19 +14,24 @@ class TooMany(Exception):
         self.seconds = seconds
 
 
-def count(conn: psycopg.Connection, key: str, limit: int, minutes: int) -> None:
-    """Count one more use of key, or raise TooMany. A single statement, so parallel calls cannot slip past."""
+def count(conn: psycopg.Connection, key: str, limit: int, minutes: int, uses: int = 1) -> None:
+    """Count one more use of key (or several), or raise TooMany. A single statement, so parallel calls cannot slip past."""
     used, seconds = conn.execute(
         """INSERT INTO rate_limits AS r (key, count, resets_at)
-           VALUES (%s, 1, now() + make_interval(mins => %s))
+           VALUES (%s, %s, now() + make_interval(mins => %s))
            ON CONFLICT (key) DO UPDATE SET
-               count = CASE WHEN r.resets_at <= now() THEN 1 ELSE r.count + 1 END,
+               count = CASE WHEN r.resets_at <= now() THEN EXCLUDED.count ELSE r.count + EXCLUDED.count END,
                resets_at = CASE WHEN r.resets_at <= now() THEN EXCLUDED.resets_at ELSE r.resets_at END
            RETURNING count, ceil(extract(epoch FROM resets_at - now()))::int""",
-        (key, minutes),
+        (key, uses, minutes),
     ).fetchone()
     if used > limit:
         raise TooMany(seconds)
+
+
+def count_search(conn: psycopg.Connection, user_id: UUID) -> None:
+    """Every search reads the whole menu of a city. One answer of Genie needs 8 at most."""
+    count(conn, f"search {user_id}", limit=120, minutes=1)
 
 
 def reset(conn: psycopg.Connection, key: str) -> None:

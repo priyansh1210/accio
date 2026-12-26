@@ -87,6 +87,47 @@ def test_spreading_guesses_out_is_limited_too(on_vercel, monkeypatch, vary):
     assert codes == [401] * 5 + [429]
 
 
+def test_a_browser_that_logged_in_before_is_not_locked_out_by_guesses_from_many_places(client, monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setattr(accounts, "MAX_LOGINS_PER_EMAIL", 5)
+
+    def browser(email):
+        client.post("/api/auth/signup", json=ACCOUNT | {"email": email})
+        return client.cookies["twiggy_device"]
+
+    def attempt(address, password, device=""):
+        client.cookies.clear()
+        headers = {"X-Forwarded-For": address} | ({"Cookie": f"twiggy_device={device}".encode()} if device else {})
+        return client.post("/api/auth/login", json={"email": "asha@example.com", "password": password}, headers=headers).status_code
+
+    asha, ravi = browser("asha@example.com"), browser("ravi@example.com")
+    assert [attempt(f"203.0.113.{i}", "guess") for i in range(6)] == [401] * 5 + [429]
+    assert attempt("198.51.100.4", "correct horse") == 429  # a new browser has to wait
+    assert attempt("198.51.100.4", "correct horse", device=ravi) == 429  # one account does not open another
+    assert attempt("198.51.100.4", "correct horse", device="é") == 429
+    assert attempt("198.51.100.4", "correct horse", device=asha) == 200
+    guesses = [attempt(f"192.0.2.{i}", "guess", device=asha) for i in range(5)]
+    assert guesses == [401] * 4 + [429]  # a stolen one does not allow endless guesses either
+
+
+def test_sign_up_cannot_be_used_to_test_a_list_of_emails(client, on_vercel):
+    sign_up(client)
+    codes = [on_vercel("/api/auth/signup", "203.0.113.7", ACCOUNT) for _ in range(6)]
+    assert codes == [409] * 5 + [429]
+    unused = ACCOUNT | {"email": "new@example.com"}
+    assert on_vercel("/api/auth/signup", "203.0.113.7", unused) == 429  # the same answer, so it says nothing
+    assert on_vercel("/api/auth/signup", "198.51.100.4", unused) == 201
+
+
+def test_a_blocked_address_cannot_fill_the_database(on_vercel, seeded, monkeypatch):
+    monkeypatch.setattr(accounts, "MAX_LOGINS_PER_ADDRESS", 1)
+    rows = []
+    for i in range(4):
+        on_vercel("/api/auth/login", "203.0.113.7", {"email": f"user{i}@example.com", "password": "guess"})
+        rows += seeded.execute("SELECT count(*) FROM rate_limits").fetchone()
+    assert rows[0] == rows[-1]
+
+
 @pytest.mark.parametrize(
     "path, body, key, limit",
     [
@@ -249,6 +290,11 @@ def test_web_app_cookie_signs_in_until_log_out(client):
     assert "twiggy_token" not in client.cookies
     assert client.get("/api/me").status_code == 401
     assert client.get("/api/me", headers=bearer(stolen)).status_code == 401  # the token itself is gone too
+
+
+def test_another_site_cannot_log_the_user_out(client):
+    # Browsers send no cookie with a form on another site, but they do obey a reply that deletes one.
+    assert "set-cookie" not in client.post("/api/auth/logout").headers
 
 
 @pytest.mark.parametrize("path, body", [("signup", ACCOUNT), ("login", {"email": "asha@example.com", "password": "correct horse"})])

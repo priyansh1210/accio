@@ -6,6 +6,7 @@ import os
 import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Annotated, Literal, Self, TypedDict
 
 import psycopg
@@ -109,6 +110,7 @@ Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_
 
 
 COOKIE = "twiggy_token"
+DEVICE_COOKIE = "twiggy_device"
 WATCH_EVERY_SECONDS = 2
 STREAM_SECONDS = 45  # Vercel ends the function after 60. The browser reconnects by itself.
 
@@ -123,16 +125,15 @@ def get_token(request: Request, bearer: Bearer) -> str | None:
 SentToken = Annotated[str | None, Depends(get_token)]
 
 
-def remember(response: Response, token: str) -> None:
-    """Keep the web app signed in. Page scripts cannot read this cookie and other sites cannot make a browser send it."""
-    response.set_cookie(
-        COOKIE,
-        token,
-        max_age=accounts.TOKEN_DAYS * 24 * 60 * 60,
-        httponly=True,
-        samesite="strict",
-        secure=bool(os.environ.get("VERCEL")),  # local development has no https
-    )
+def remember(conn: psycopg.Connection, response: Response, token: str) -> None:
+    """Keep the web app signed in, and know this browser again at a later login.
+
+    Page scripts cannot read these cookies and other sites cannot make a browser send them.
+    """
+    day = 24 * 60 * 60
+    safe = {"httponly": True, "samesite": "strict", "secure": bool(os.environ.get("VERCEL"))}  # local development has no https
+    response.set_cookie(COOKIE, token, max_age=accounts.TOKEN_DAYS * day, **safe)
+    response.set_cookie(DEVICE_COOKIE, accounts.device_code(conn, token), max_age=365 * day, path="/api/auth", **safe)
 
 
 def user_or_401(conn: psycopg.Connection, token: str | None) -> User:
@@ -194,24 +195,27 @@ class Token(BaseModel):
 
 @app.post("/api/auth/signup", status_code=201)
 def sign_up(body: SignUp, conn: Conn, caller: Caller, response: Response) -> Token:
-    limits.count(conn, f"signup {caller}", limit=20, minutes=60)
+    count = partial(limits.count, conn, f"signup {caller}", limit=20, minutes=60)
+    count()
     try:
         token = accounts.create_user(conn, body.profile.model_dump(), body.email, body.password)
     except accounts.EmailTaken:
+        # This tells the caller that the email has an account, so it costs as much as four sign-ups.
+        count(uses=3)
         raise HTTPException(409, "an account with this email already exists") from None
     except accounts.BadLocation as error:
         raise HTTPException(422, str(error)) from None
-    remember(response, token)
+    remember(conn, response, token)
     return Token(token=token)
 
 
 @app.post("/api/auth/login")
-def log_in(body: Login, conn: Conn, caller: Caller, response: Response) -> Token:
+def log_in(body: Login, conn: Conn, caller: Caller, request: Request, response: Response) -> Token:
     try:
-        token = accounts.log_in(conn, body.email, body.password, caller)
+        token = accounts.log_in(conn, body.email, body.password, caller, request.cookies.get(DEVICE_COOKIE, ""))
     except accounts.BadCredentials:
         raise HTTPException(401, "wrong email or password") from None
-    remember(response, token)
+    remember(conn, response, token)
     return Token(token=token)
 
 
@@ -219,7 +223,7 @@ def log_in(body: Login, conn: Conn, caller: Caller, response: Response) -> Token
 def log_out(conn: Conn, token: SentToken, response: Response) -> None:
     if token:
         accounts.log_out(conn, token)
-    response.delete_cookie(COOKIE)
+        response.delete_cookie(COOKIE)  # only for who sent it, or a form on another site could log people out
 
 
 @app.post("/api/eval/token")
@@ -257,6 +261,7 @@ class Filters(BaseModel):
 
 @app.get("/api/restaurants")
 def search(filters: Annotated[Filters, Query()], user: CurrentUser, conn: Conn) -> catalogue.SearchResult:
+    limits.count_search(conn, user.id)
     try:
         return catalogue.search_restaurants(conn, user, **filters.model_dump())
     except catalogue.BadFilter as error:
@@ -328,11 +333,14 @@ async def order_events(request: Request, token: SentToken) -> StreamingResponse:
     waiting, and checks the token each time, so logging out ends the stream.
     """
 
-    def look() -> list[orders.Order]:
+    def look(first: bool = False) -> list[orders.Order]:
         with request.app.state.pool.connection() as conn:
-            return orders.recent_orders(conn, user_or_401(conn, token).id)
+            user = user_or_401(conn, token)
+            if first:  # a browser opens one a minute, and one each time the user comes back to the page
+                limits.count(conn, f"stream {user.id}", limit=60, minutes=5)
+            return orders.recent_orders(conn, user.id)
 
-    now = await run_in_threadpool(look)
+    now = await run_in_threadpool(look, True)
 
     async def events() -> AsyncIterator[str]:
         latest, sent, end = now, None, time.monotonic() + STREAM_SECONDS

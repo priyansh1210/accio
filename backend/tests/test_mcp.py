@@ -210,6 +210,15 @@ def test_public_host_works_and_foreign_origin_does_not(url, path, extra, code):
     assert response.status_code == code, response.text
 
 
+def test_limits_count_here_too_and_the_assistant_is_told(url, seeded):
+    async def conversation(call):
+        await call("search_restaurants")
+        assert seeded.execute("UPDATE rate_limits SET count = 120 WHERE key LIKE 'search %'").rowcount == 1
+        assert await call("search_restaurants") == (True, "Error executing tool search_restaurants: Too many attempts. Try again later.")
+
+    talk(url, token(url), conversation)
+
+
 def test_crash_details_stay_on_the_server(url, seeded):
     async def conversation(call):
         seeded.execute("ALTER TABLE cart_items RENAME TO hidden_name")

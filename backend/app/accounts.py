@@ -101,18 +101,22 @@ def update_profile(conn: psycopg.Connection, user_id: UUID, profile: dict) -> No
     )
 
 
-def log_in(conn: psycopg.Connection, email: str, password: str, address: str) -> str:
+def log_in(conn: psycopg.Connection, email: str, password: str, address: str, device: str = "") -> str:
     """Return a new token, or raise the same error for a wrong email and a wrong password.
 
     Attempts are counted before the password is checked. Counting per address as well as per email
-    means a stranger who guesses wrong locks out themselves, not the owner of the account.
+    means a stranger who guesses wrong locks out themselves, not the owner of the account. Guesses
+    from many addresses do block the email for a while, but not for a browser that has logged in before:
+    it sends its device code and is counted apart.
     """
     same_place = f"login {address} {email}"
-    limits.count(conn, same_place, MAX_LOGINS_SAME_PLACE, LOGIN_WINDOW_MINUTES)
+    # The address first: the other two keys hold an email that the caller makes up, and each new one is a new row.
     limits.count(conn, f"login {address}", MAX_LOGINS_PER_ADDRESS, LOGIN_WINDOW_MINUTES)
-    limits.count(conn, f"login {email}", MAX_LOGINS_PER_EMAIL, LOGIN_WINDOW_MINUTES)
+    limits.count(conn, same_place, MAX_LOGINS_SAME_PLACE, LOGIN_WINDOW_MINUTES)
     row = conn.execute("SELECT id, password_hash FROM users WHERE email = %s", (email,)).fetchone()
     user_id, stored = row or (None, _DUMMY_HASH)
+    known = "known " if hmac.compare_digest(device.encode(), _device_code(stored).encode()) else ""
+    limits.count(conn, f"{known}login {email}", MAX_LOGINS_PER_EMAIL, LOGIN_WINDOW_MINUTES)
     matches = hmac.compare_digest(hash_password(password, stored[:SALT_BYTES]), stored)
     if user_id is None or not matches:
         raise BadCredentials
@@ -120,6 +124,19 @@ def log_in(conn: psycopg.Connection, email: str, password: str, address: str) ->
     with conn.transaction():
         conn.execute("DELETE FROM tokens WHERE user_id = %s AND expires_at <= now()", (user_id,))
         return _issue_token(conn, user_id)
+
+
+def device_code(conn: psycopg.Connection, token: str) -> str:
+    """Shows at a later login that this browser has been in this account before. It opens nothing by itself."""
+    (stored,) = conn.execute(
+        "SELECT password_hash FROM users u JOIN tokens t ON t.user_id = u.id WHERE t.hash = %s", (_token_hash(token),)
+    ).fetchone()
+    return _device_code(stored)
+
+
+def _device_code(password_hash: bytes) -> str:
+    """Made from the hash, so there is nothing to store, nobody can guess it, and a new password ends it."""
+    return hmac.new(password_hash, b"device", "sha256").hexdigest()
 
 
 def _issue_token(conn: psycopg.Connection, user_id: UUID) -> str:
