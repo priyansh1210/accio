@@ -10,10 +10,26 @@ const RESTAURANTS = 6
 const DISHES_EACH = 4
 const PAST_ORDERS = 5
 
-export function brief(tool: string, output: unknown): string {
+/** Lower-case words without a plural s, as the backend's search compares them. */
+export const wordsIn = (text: string) => text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).map((word) => word.replace(/s$/, '')).filter(Boolean)
+
+/** The words of a restaurant's name, without its number, if the search had all of them. */
+export function namedRestaurant({ name }: Restaurant, wanted: Set<string>): string[] | undefined {
+  const words = wordsIn(name).filter((word) => !/^\d+$/.test(word))
+  return words.every((word) => wanted.has(word)) ? words : undefined
+}
+
+/** Sets, because this also runs on the history that the browser sends, and a forged name can be very long. */
+export const sellsDish = ({ dishes }: Restaurant, wanted: Set<string>) =>
+  dishes.some((dish) => {
+    const words = new Set(wordsIn(dish.name))
+    return [...wanted].every((word) => words.has(word))
+  })
+
+export function brief(tool: string, output: unknown, input?: unknown): string {
   switch (tool) {
     case 'search_restaurants':
-      return search(output as SearchResult)
+      return search(output as SearchResult, new Set(wordsIn((input as { query?: string } | undefined)?.query ?? '')))
     case 'get_menu':
       return menu(output as Restaurant)
     case 'preview_order':
@@ -28,16 +44,19 @@ export function brief(tool: string, output: unknown): string {
   }
 }
 
-function search({ total_restaurants, restaurants, blocked_for_safety }: SearchResult): string {
+function search({ total_restaurants, restaurants, blocked_for_safety }: SearchResult, wanted: Set<string>): string {
   if (restaurants.length === 0) {
     return blocked_for_safety.length
       ? `Nothing safe matches. Ruled out: ${blocked_for_safety.join('; ')}. Search by cuisine to find safe alternatives.`
       : 'Nothing matches. For something similar, search again without query, by cuisine or veg_only, and keep the limits the user stated.'
   }
   const shown = restaurants.slice(0, RESTAURANTS)
+  // The backend also finds restaurants by a word in their name, and Biryani Express may well sell no biryani.
+  const onlyInName = !restaurants.some((r) => sellsDish(r, wanted) || namedRestaurant(r, wanted))
   return [
     `${total_restaurants} restaurants match, best ${shown.length} shown:`,
     ...shown.flatMap((r) => [heading(r), ...r.dishes.slice(0, DISHES_EACH).map(dish)]),
+    ...(onlyInName ? ['No dish is called that: these restaurants only have it in their name. If the user wants the dish, nobody sells one that fits. Search once more without query for something similar, then call offer_dishes.'] : []),
   ].join('\n')
 }
 

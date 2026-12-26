@@ -96,7 +96,7 @@ async function firstOutput({ model, options: groq }: Candidate, options: Languag
 }
 
 /** Stands in for a model when there is nothing to decide: it always calls this tool. Free, instant and never rate limited. */
-export function always(toolName: string): LanguageModelV4 {
+export function always(toolName: string, input: object = {}): LanguageModelV4 {
   return {
     specificationVersion: 'v4',
     provider: 'genie',
@@ -106,7 +106,7 @@ export function always(toolName: string): LanguageModelV4 {
     async doStream() {
       const none = { total: 0, noCache: 0, cacheRead: undefined, cacheWrite: undefined }
       const parts: LanguageModelV4StreamPart[] = [
-        { type: 'tool-call', toolCallId: crypto.randomUUID(), toolName, input: '{}' },
+        { type: 'tool-call', toolCallId: crypto.randomUUID(), toolName, input: JSON.stringify(input) },
         { type: 'finish', finishReason: { unified: 'tool-calls', raw: undefined }, usage: { inputTokens: none, outputTokens: { total: 0, text: 0, reasoning: undefined } } },
       ]
       return { stream: new ReadableStream({ start(controller) { parts.forEach((part) => controller.enqueue(part)); controller.close() } }) }

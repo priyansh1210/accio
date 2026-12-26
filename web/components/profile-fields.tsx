@@ -40,9 +40,12 @@ export function ProfileFields({ user }: { user?: User }) {
   )
 }
 
-export function readProfile(form: FormData) {
+/** The form has no field for the exact position. It belongs to the address, so it is kept as long as that is. */
+export function readProfile(form: FormData, user?: User) {
   const text = (name: string) => String(form.get(name) ?? '').trim()
+  const moved = text('address') !== user?.address || text('city') !== user.city
   return {
+    ...(user && !moved && { lat: user.lat, lng: user.lng }),
     address: text('address'),
     city: text('city'),
     diet: text('diet'),

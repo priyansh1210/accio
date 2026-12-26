@@ -4,7 +4,7 @@ import {
   convertToModelMessages, isStepCount, isToolUIPart, jsonSchema, streamText, tool,
   type StepResult, type ToolSet, type UIMessage,
 } from 'ai'
-import { brief, situation } from './brief'
+import { brief, namedRestaurant, sellsDish, situation, wordsIn } from './brief'
 import { approvedConfirmation, textOf } from './consent'
 import { always } from './models'
 import type { Cart, ChatTurn, Offer, Restaurant, SearchResult } from './types'
@@ -12,9 +12,13 @@ import type { Cart, ChatTurn, Offer, Restaurant, SearchResult } from './types'
 const MAX_STEPS = 8
 const MESSAGES_KEPT = 12
 const TEXT_KEPT = 1500
+/** Characters of history in all. The largest real search result is about 11,000. */
+const HISTORY_KEPT = 100_000
 const OFFERED = 3
 /** Enough to go on, so the first step is to look, not to ask. The prompt says so too, but the models did not always listen. */
-const DIET = /\b(jain|veg|vegetarian|vegan|eggless|non-?veg|\w+[- ]free)\b/i
+const DIET = /\b(jain|veg|vegetarian|vegan|eggless|non[- ]?veg|\w+[- ]free)\b/i
+/** Longer wishes are not repeated back to the user. */
+const WISH_KEPT = 80
 
 /** Safe dishes that a tool returned during this answer: id and how to describe it to the user. */
 type Found = Map<string, string>
@@ -43,7 +47,7 @@ const askUser = tool({
  * listed dishes instead of putting the best one in a preview, and the smallest one made dishes up.
  * So it only passes on ids, and code writes the list from what the searches of this answer found.
  */
-const offerDishes = (found: Found, missing: () => string | undefined, sentBack = { empty: false, unsaid: false }) => tool({
+const offerDishes = (found: Found, missing: () => string | undefined, sentBack = { empty: false }) => tool({
   description: 'Reply about dishes without putting one in the cart. Only if the user asked to see options or asked something about dishes, or if what they want is unsafe for them or not sold. In every other case choose one dish yourself and call add_to_cart.',
   inputSchema: jsonSchema<{ reason: string; reply: string; dish_ids: string[] }>({
     type: 'object',
@@ -58,17 +62,15 @@ const offerDishes = (found: Found, missing: () => string | undefined, sentBack =
   execute: async ({ reason, reply, dish_ids }): Promise<Offer> => {
     const unknown = dish_ids.filter((id) => !found.has(id))
     if (unknown.length) throw new Refused(`${unknown.join(', ')} did not come from a search in this answer. Search first, then use the ids it returns.`)
-    const name = missing()
-    if (name && !sentBack.unsaid && !name.split(/\s+/).some((word) => reply.toLowerCase().includes(word))) {
-      sentBack.unsaid = true // only once: the reply may be in another language
-      throw new Refused(`Your reply must first say that no ${name} is available that is safe for them. Call offer_dishes again with the same ids.`)
-    }
     if (!dish_ids.length && reason !== 'user_asked_about_dishes' && !sentBack.empty) {
       sentBack.empty = true // only once: maybe there really is nothing
       throw new Refused('Suggest something similar as well: search without query or by cuisine if you found nothing, then pass the ids.')
     }
     const ids = dish_ids.slice(0, OFFERED)
-    return { text: [reply, ...ids.map((id) => `- ${found.get(id)}`)].join('\n'), dish_ids: ids }
+    // Said by code, because the models wrote "no safe curry" or "biryani-like options" and left the user guessing.
+    const name = missing()
+    const text = name ? `I found nothing for "${name}" that fits you. ${reply}` : reply
+    return { text: [text, ...ids.map((id) => `- ${found.get(id)}`)].join('\n'), dish_ids: ids }
   },
   toModelOutput: ({ output }) => ({ type: 'text', value: `${output.text}\nTheir ids, in this order: ${output.dish_ids.join(', ') || 'none'}` }),
 })
@@ -132,9 +134,13 @@ export async function answer(options: {
       // The user said yes to a preview. There is nothing left to decide, so no model is asked.
       if (stepNumber === 0 && confirmationId) return { model: always('place_order'), activeTools: ['place_order'] }
       const owed = owesPreview(steps)
-      const mustUseTool = stepNumber === 0 || owed || justSearched(steps)
+      const searched = justSearched(steps)
+      const mustUseTool = stepNumber === 0 || owed || searched
       const lastStep = stepNumber === MAX_STEPS - 1
       missing = notSold(steps, said)
+      // Still not done. Free to write now, a model could name dishes that do not exist, so code ends the turn.
+      if (lastStep && owed) return { model: always('preview_order'), activeTools: ['preview_order'] }
+      if (lastStep && searched) return { model: always('offer_dishes', closest(steps, found, textOf(messages.at(-1)).trim(), missing)), activeTools: ['offer_dishes'] }
       const allowed = withoutOrdering.filter((name) => !(missing && ['add_to_cart', 'ask_user'].includes(name)) && !(name === 'ask_user' && namesDiet && stepNumber === 0))
       return { activeTools: owed ? withoutTalking : allowed, toolChoice: lastStep ? 'none' : mustUseTool ? 'required' : 'auto' }
     },
@@ -143,6 +149,16 @@ export async function answer(options: {
       ({ steps }) => steps.at(-1)?.toolResults.some((result) => ENDS_TURN.includes(result.toolName)) ?? false,
     ],
   })
+}
+
+/** The offer that code makes if the models ran out of steps: the best dish of each restaurant in the latest search that found any. */
+function closest(steps: StepResult<ToolSet>[], found: Found, wish: string, missing: string | undefined) {
+  const wanted = wish.length <= WISH_KEPT ? `"${wish}"` : 'your wish'
+  const again = 'Try another dish, or change what you asked for.'
+  const searches = steps.flatMap((step) => step.toolResults).filter((result) => result.toolName === 'search_restaurants')
+  const results = searches.map(({ output }) => (output as SearchResult).restaurants.flatMap((r) => r.dishes[0]?.id ?? []).filter((id) => found.has(id)))
+  const reply = missing ? (found.size ? 'The closest:' : again) : found.size ? `The closest I found for ${wanted}:` : `I found nothing for ${wanted}. ${again}`
+  return { reason: 'user_asked_about_dishes', reply, dish_ids: (results.findLast((ids) => ids.length) ?? [...found.keys()]).slice(0, OFFERED) }
 }
 
 /** The cart changed and the user has not seen the result yet, so the model may not stop to talk. */
@@ -157,25 +173,45 @@ function owesPreview(steps: StepResult<ToolSet>[]): boolean {
   return owed
 }
 
+/** How many letters to change, add or drop to turn one word into the other (Levenshtein distance). */
+function typos(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(next[j - 1]! + 1, row[j]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)))
+    row = next
+  }
+  return row[b.length]!
+}
+
+/** The same word, allowing for how people spell dishes: briyani, dhosa, panner. Short words have to match exactly. */
+function alike(a: string, b: string): boolean {
+  const shorter = Math.min(a.length, b.length)
+  const allowed = shorter > 5 ? 2 : shorter > 3 ? 1 : 0
+  return a[0] === b[0] && Math.abs(a.length - b.length) <= allowed && typos(a, b) <= allowed
+}
+
 /**
  * The dish or the cuisine they asked for by name came back empty. Then Genie may offer something
  * else, but not quietly put it in the cart. Only what the user said counts: the models also guess.
- * The first three letters of a word are enough, because the models correct the spelling (biriyani).
  * Finding the dish itself elsewhere makes up for a cuisine without results.
  * Returns what is missing.
  */
 function notSold(steps: StepResult<ToolSet>[], said: string): string | undefined {
+  const words = wordsIn(said)
+  const otherScript = /[^\P{L}\p{Script=Latin}]/u.test(said) // Hindi cannot be compared with a search in English, so trust the search
+  const wasSaid = (word: string) => otherScript || words.some((other) => alike(word, other))
   const searches = steps.flatMap((step) => step.toolResults).filter((result) => result.toolName === 'search_restaurants').map(({ input, output }) => {
-    const { query, cuisine } = input as { query?: string; cuisine?: string }
-    return { query: query?.trim().toLowerCase(), cuisine: cuisine?.trim().toLowerCase(), empty: (output as SearchResult).restaurants.length === 0 }
+    const { query = '', cuisine = '' } = input as { query?: string; cuisine?: string | null }
+    const { restaurants } = output as SearchResult
+    const wanted = new Set(wordsIn(query))
+    const has = (restaurant: Restaurant) => sellsDish(restaurant, wanted) || namedRestaurant(restaurant, wanted)?.every(wasSaid)
+    return { query: query.trim().toLowerCase(), cuisine: cuisine?.trim().toLowerCase(), noDish: !restaurants.some(has), empty: restaurants.length === 0 }
   })
-  const words = said.split(/[^\p{L}\p{M}\p{N}]+/u)
-  const wasSaid = (query: string) => query.split(/\s+/).some((word) => word.length > 2 && words.some((other) => other.startsWith(word.slice(0, 3))))
-  const dishes = searches.filter(({ query }) => query && wasSaid(query))
-  const cuisines = searches.filter(({ cuisine }) => cuisine && said.includes(cuisine))
-  const allEmpty = (list: typeof searches) => list.length > 0 && list.every(({ empty }) => empty)
-  if (allEmpty(dishes)) return dishes[0]!.query
-  if (allEmpty(cuisines) && !dishes.some(({ empty }) => !empty)) return cuisines[0]!.cuisine
+  const dishes = searches.filter(({ query }) => wordsIn(query.replace(DIET, ' ')).some((word) => word.length > 2 && wasSaid(word)))
+  const cuisines = searches.filter(({ cuisine }) => cuisine && wordsIn(cuisine).every(wasSaid))
+  if (dishes.length && dishes.every(({ noDish }) => noDish)) return dishes[0]!.query
+  if (cuisines.length && cuisines.every(({ empty }) => empty) && dishes.every(({ noDish }) => noDish)) return cuisines[0]!.cuisine ?? undefined
 }
 
 /** Free to write after a search or a refused offer, the models list dishes, or invent some if nothing was found. */
@@ -208,7 +244,7 @@ export function guarded(tools: ToolSet, confirmationId: string | undefined, foun
           if (name === 'get_menu') remember(output as unknown as Restaurant, found)
           return output
         },
-        toModelOutput: ({ output }: { output: unknown }) => ({ type: 'text' as const, value: brief(name, output) }),
+        toModelOutput: ({ input, output }: { input: unknown; output: unknown }) => ({ type: 'text' as const, value: brief(name, output, input) }),
       },
     ]),
   ) as ToolSet
@@ -230,12 +266,16 @@ function errorText(result: CallToolResult): string {
 export function recent(messages: UIMessage[]): UIMessage[] {
   const kept = messages.slice(-MESSAGES_KEPT)
   const replies = kept.filter((message) => message.role === 'assistant').slice(-2)
+  let room = HISTORY_KEPT
   return kept
+    .toReversed() // the newest messages get the room first
     .map((message) => ({
       ...message,
       parts: message.parts
         .filter((part) => part.type === 'text' || (isToolUIPart(part) && replies.includes(message)))
-        .map((part) => (part.type === 'text' ? { ...part, text: part.text.slice(0, TEXT_KEPT) } : part)),
+        .map((part) => (part.type === 'text' ? { ...part, text: part.text.slice(0, TEXT_KEPT) } : part))
+        .filter((part) => (room -= JSON.stringify(part).length) >= 0),
     }))
     .filter((message) => message.parts.length > 0)
+    .toReversed()
 }

@@ -1,6 +1,7 @@
 import { dynamicTool, jsonSchema, type ToolSet, type UIMessage } from 'ai'
 import { expect, test, vi } from 'vitest'
 import { answer, recent } from '@/lib/agent'
+import { brief } from '@/lib/brief'
 import type { Cart, ChatTurn } from '@/lib/types'
 import { calls, says, scripted } from './fakes'
 
@@ -123,7 +124,7 @@ test('after a search it must act, ask or give a reason to offer dishes, never ju
 
 test('what nobody sells is not quietly replaced, unless a better search finds it', async () => {
   const { run: ran, tools } = setup()
-  const found = { structuredContent: { total_restaurants: 1, restaurants: [{ id: 'R001', name: 'Dosa Point', is_open: true, delivery_fee: 20, dishes: [] }], blocked_for_safety: [] } }
+  const found = { structuredContent: { total_restaurants: 1, restaurants: [{ id: 'R001', name: 'Hub 1', is_open: true, delivery_fee: 20, dishes: [{ id: 'D1', name: 'Veg Dum Biryani' }] }], blocked_for_safety: [] } }
   ran.search_restaurants.mockResolvedValueOnce({ structuredContent: { total_restaurants: 0, restaurants: [], blocked_for_safety: [] } }).mockResolvedValue(found)
   const model = scripted(calls('search_restaurants', { query: 'biriyani' }), calls('search_restaurants', { cuisine: 'Biryani' }), calls('search_restaurants', { query: 'biryani' }), calls('ask_user', { question: 'Ok?' }))
   await run(model, tools, [say('biriyani')])
@@ -138,9 +139,15 @@ test.each<[string, string, object[], boolean]>([
   ['nor does a dish that it only guessed', 'jain food, gluten free', [{ query: 'gujiya' }, {}], true],
   ['a dish they spelled differently still counts', 'chicken biriyani', [{ query: 'biryani' }, {}], false],
   ['the dish itself, found elsewhere, is fine', 'a biryani', [{ cuisine: 'Biryani' }, { query: 'biryani' }], true],
+  ['one of a cuisine is still that cuisine', 'a dessert under 150', [{ cuisine: 'Desserts' }, {}], false],
+  ['"chinese" is not a way to spell chicken', 'chinese food', [{ cuisine: 'Chinese' }, { query: 'chicken' }], false],
+  ['"vegetarian" does not ask for a veg thali', 'a vegetarian dinner', [{ query: 'veg thali' }, {}], true],
+  ['nor does "veg" on its own', 'kuch veg khilao', [{ query: 'veg thali' }, {}], true],
+  ['but "veg thali" does', 'veg thali', [{ query: 'veg thali' }, {}], false],
+  ['what they wrote in Hindi cannot be compared, so the search counts', 'प्रॉन करी चाहिए', [{ query: 'prawn curry' }, {}], false],
 ])('%s', async (_, text, [first, second], allowed) => {
   const { run: ran, tools } = setup()
-  const found = { id: 'R001', name: 'Dosa Point', is_open: true, delivery_fee: 20, dishes: [] }
+  const found = { id: 'R001', name: 'Hub 1', is_open: true, delivery_fee: 20, dishes: [{ id: 'D1', name: 'Hyderabadi Chicken Biryani' }] }
   ran.search_restaurants
     .mockResolvedValueOnce({ structuredContent: { total_restaurants: 0, restaurants: [], blocked_for_safety: [] } })
     .mockResolvedValue({ structuredContent: { total_restaurants: 1, restaurants: [found], blocked_for_safety: [] } })
@@ -152,22 +159,38 @@ test.each<[string, string, object[], boolean]>([
   expect(names).toContain('offer_dishes')
 })
 
+test.each<[string, string, string, boolean]>([
+  ['a restaurant with the dish in its name does not sell it', 'Biryani for two', 'biryani', false],
+  ['the restaurant they named is what they asked for', 'order from Biryani Express 31', 'Biryani Express 31', true],
+  ['also without its number', 'something from biryani express', 'biryani express', true],
+  ['but not if only the model named it', 'Biryani for two', 'Biryani Express 31', false],
+])('%s', async (_, text, query, allowed) => {
+  const { run: ran, tools } = setup()
+  const restaurant = { id: 'R031', name: 'Biryani Express 31', is_open: true, delivery_fee: 20, dishes: [{ id: 'D1', name: 'Rasmalai (Large)' }] }
+  ran.search_restaurants.mockResolvedValue({ structuredContent: { total_restaurants: 1, restaurants: [restaurant], blocked_for_safety: [] } })
+  const model = scripted(calls('search_restaurants', { query }), calls('ask_user', { question: 'Ok?' }))
+  await run(model, tools, [say(text)])
+  expect(model.doStreamCalls.at(-1)?.tools?.some((tool) => tool.name === 'add_to_cart')).toBe(allowed)
+})
+
 test.each<[string, boolean]>([['jain food, gluten free', false], ['kuch veg khilao', false], ['something nice', true], ['make it two', true]])('"%s": may it start with a question? %s', async (text, may) => {
   const model = scripted(calls('search_restaurants'), calls('ask_user', { question: 'Ok?' }))
   await run(model, setup().tools, [say(text)])
   expect(model.doStreamCalls.map((call) => call.tools?.some((tool) => tool.name === 'ask_user'))).toEqual([may, true])
 })
 
-test('an offer has to say what is missing, and is sent back once if it does not', async () => {
-  const offer = (reply: string) => calls('offer_dishes', { reason: 'user_asked_about_dishes', reply, dish_ids: [] })
-  const replies = async (...texts: string[]) => {
-    const model = scripted(calls('search_restaurants', { cuisine: 'Chinese' }), ...texts.map(offer), says('unused'))
-    const result = await run(model, setup().tools, [say('chinese food')])
-    return [model.doStreamCalls.length, ((await result.toolResults).at(-1)?.output as { text: string }).text]
+test('code says what is missing, whatever the model writes', async () => {
+  const reply = async (text: string, search: object, written: string) => {
+    const model = scripted(calls('search_restaurants', search), calls('offer_dishes', { reason: 'user_asked_about_dishes', reply: written, dish_ids: [] }), says('unused'))
+    const result = await run(model, setup().tools, [say(text)])
+    expect(model.doStreamCalls).toHaveLength(2)
+    return ((await result.toolResults).at(-1)?.output as { text: string }).text
   }
-  expect(await replies('Some snacks:', 'No safe Chinese food, but:')).toEqual([3, 'No safe Chinese food, but:'])
-  expect(await replies('No Chinese food today.')).toEqual([2, 'No Chinese food today.'])
-  expect(await replies('Some snacks:', 'चाइनीज़ नहीं है।')).toEqual([3, 'चाइनीज़ नहीं है।'])
+  // Eval 3: "no safe curry" is not the same as no prawn curry.
+  expect(await reply('I want prawn curry', { query: 'prawn curry' }, 'No safe curry for you.')).toBe('I found nothing for "prawn curry" that fits you. No safe curry for you.')
+  expect(await reply('Biryani for two', { query: 'biryani' }, 'A few biryani-like options:')).toBe('I found nothing for "biryani" that fits you. A few biryani-like options:')
+  expect(await reply('chinese food', { cuisine: 'Chinese' }, 'चाइनीज़ नहीं है।')).toBe('I found nothing for "chinese" that fits you. चाइनीज़ नहीं है।')
+  expect(await reply('something light', { max_spice: 1 }, 'Nothing light today.')).toBe('Nothing light today.')
 })
 
 test('it can only offer safe dishes that a search returned, in words written by code', async () => {
@@ -197,9 +220,68 @@ test('it may talk again when the cart is empty or the preview was refused', asyn
   expect(sent).not.toContain('Error executing')
 })
 
-test('a model that never stops calling tools is told to answer', async () => {
-  const model = scripted(...Array.from({ length: 7 }, () => calls('add_to_cart')), says('Done.'))
-  await run(model, setup().tools, [say('dosa')])
+const seven = (...call: Parameters<typeof calls>) => Array.from({ length: 7 }, () => calls(...call))
+
+test('a model that never stops searching does not get the last word: code lists what was found', async () => {
+  const last = async (text: string, search: object, found: boolean) => {
+    const { run: ran, tools } = setup()
+    const dish = { id: 'D1', name: 'Masala Dosa', price: 90, eta_minutes: 20 }
+    const restaurant = { id: 'R001', name: 'Hub 1', is_open: true, delivery_fee: 25, dishes: [dish] }
+    ran.search_restaurants.mockImplementation(async (input) => {
+      const restaurants = found && !(input as { cuisine?: string }).cuisine ? [restaurant] : []
+      return { structuredContent: { total_restaurants: restaurants.length, restaurants, blocked_for_safety: [] } }
+    })
+    const model = scripted(calls('search_restaurants', search), ...seven('search_restaurants').slice(1), says('Try our Mutton Dosa!'))
+    const result = await run(model, tools, [say(text)])
+    expect(model.doStreamCalls).toHaveLength(7) // no model was asked for the eighth step
+    return ((await result.toolResults).at(-1)?.output as { text: string }).text
+  }
+  const listed = '\n- Masala Dosa, ₹90 plus ₹25 delivery, 20 min, Hub 1'
+  const long = 'please '.repeat(20)
+  expect(await last('a dosa', { query: 'dosa' }, true)).toBe(`The closest I found for "a dosa":${listed}`)
+  expect(await last(long, {}, true)).toBe(`The closest I found for your wish:${listed}`)
+  expect(await last('chinese food', { cuisine: 'Chinese' }, true)).toBe(`I found nothing for "chinese" that fits you. The closest:${listed}`)
+  expect(await last(`a dhosa ${long}`, { query: 'dosa' }, false)).toBe('I found nothing for "dosa" that fits you. Try another dish, or change what you asked for.')
+  expect(await last('jaldi kuch bhi', {}, false)).toBe('I found nothing for "jaldi kuch bhi". Try another dish, or change what you asked for.')
+})
+
+test('the closest dishes come from the latest search, one per restaurant', async () => {
+  const { run: ran, tools } = setup()
+  const place = (id: string, ...names: string[]) => ({ id, name: `Hub ${id}`, is_open: true, delivery_fee: 25, dishes: names.map((name) => ({ id: name, name, price: 90, eta_minutes: 20 })) })
+  const result = (...restaurants: object[]) => ({ structuredContent: { total_restaurants: restaurants.length, restaurants, blocked_for_safety: [] } })
+  ran.search_restaurants.mockResolvedValue(result()).mockResolvedValueOnce(result(place('1', 'Rasmalai'))).mockResolvedValueOnce(result(place('2', 'Jeera Rice', 'Idli'), place('3', 'Lemon Rice')))
+  const answered = await run(scripted(...seven('search_restaurants')), tools, [say('biryani')])
+  expect(((await answered.toolResults).at(-1)?.output as { dish_ids: string[] }).dish_ids).toEqual(['Jeera Rice', 'Lemon Rice'])
+})
+
+test('the model is told when a search only found restaurants with that word in their name', async () => {
+  const told = async (query: string, dish: string) => {
+    const { run: ran, tools } = setup()
+    const restaurant = { id: 'R031', name: 'Biryani Express 31', is_open: true, delivery_fee: 20, dishes: [{ id: 'D1', name: dish }] }
+    ran.search_restaurants.mockResolvedValue({ structuredContent: { total_restaurants: 1, restaurants: [restaurant], blocked_for_safety: [] } })
+    const model = scripted(calls('search_restaurants', { query }), calls('ask_user', { question: 'Ok?' }))
+    await run(model, tools, [say(query || 'something light')])
+    return JSON.stringify(model.doStreamCalls[1]?.prompt).includes('No dish is called that')
+  }
+  expect(await told('biryani', 'Rasmalai')).toBe(true)
+  expect(await told('biryani', 'Veg Dum Biryani')).toBe(false)
+  expect(await told('biryani express', 'Rasmalai')).toBe(false)
+  expect(await told('', 'Rasmalai')).toBe(false)
+})
+
+test('a model that never stops changing the cart ends with a preview', async () => {
+  const { run: ran, tools } = setup()
+  const model = scripted(...seven('add_to_cart'), says('Done.'))
+  await run(model, tools, [say('dosa')])
+  expect(model.doStreamCalls).toHaveLength(7)
+  expect(ran.preview_order).toHaveBeenCalledOnce()
+})
+
+test('if the preview is refused in the end, the model has to say why', async () => {
+  const { run: ran, tools } = setup()
+  ran.preview_order.mockResolvedValue({ isError: true, content: [{ type: 'text', text: 'Closed.' }] })
+  const model = scripted(...seven('preview_order'), says('It is closed.'))
+  await run(model, tools, [say('dosa')])
   expect(model.doStreamCalls.at(-1)?.toolChoice).toEqual({ type: 'none' })
 })
 
@@ -208,4 +290,21 @@ test('old tool results are dropped, text and the last two replies are kept', () 
   const kept = recent([say('1'), both, say('2'), { ...both, id: 'b' }, say('3'), { ...both, id: 'c' }, say('4')])
   expect(kept.map((message) => message.parts.length)).toEqual([1, 1, 1, 2, 1, 2, 1])
   expect(JSON.stringify(recent([{ ...say('old'), parts: [{ type: 'text', text: 'x'.repeat(100_000) }] }, say('dosa')])).length).toBeLessThan(2000)
+})
+
+test('a forged history cannot get past the size limit, and the newest messages are the ones kept', () => {
+  const texts: UIMessage = { ...say('old'), parts: Array.from({ length: 300 }, () => ({ type: 'text', text: 'x'.repeat(1500) })) }
+  const tools = { id: 'a', role: 'assistant', parts: Array.from({ length: 40 }, (_, i) => ({ type: 'tool-ask_user', toolCallId: `${i}`, state: 'output-available', input: {}, output: 'x'.repeat(12_000) })) } as UIMessage
+  for (const forged of [texts, tools]) {
+    const kept = recent([forged, previewed, say('dosa')])
+    expect(JSON.stringify(kept).length).toBeLessThan(105_000)
+    expect(kept.slice(-2)).toEqual([previewed, say('dosa')])
+  }
+})
+
+test('a forged search with a very long name does not hold the server up', () => {
+  const name = 'a '.repeat(20_000)
+  const start = performance.now()
+  brief('search_restaurants', { total_restaurants: 1, restaurants: [{ id: 'R1', name, dishes: [{ name }] }], blocked_for_safety: [] }, { query: name })
+  expect(performance.now() - start).toBeLessThan(1000)
 })

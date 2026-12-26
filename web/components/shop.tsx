@@ -51,7 +51,7 @@ export function Shop({ user, onProfileChange, onSignedOut }: { user: User; onPro
   }, [onTheWay])
 
   async function saveProfile(form: FormData) {
-    await api('PUT', '/me', readProfile(form))
+    await api('PUT', '/me', readProfile(form, user))
     await onProfileChange()
     setEditing(false)
   }

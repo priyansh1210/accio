@@ -77,6 +77,10 @@ def test_other_peoples_allergens_do_not_block():
         ("walnuts", {"tree_nut"}),
         ("paneer", {"dairy"}),
         ("nuts", {"peanut", "tree_nut"}),
+        ("yogurt", {"dairy"}),
+        ("dahi", {"dairy"}),
+        ("Cream", {"dairy"}),
+        ("whey", {"dairy"}),
     ],
 )
 def test_typed_allergens_match_the_dataset(typed, expected):
@@ -102,6 +106,11 @@ def test_untracked_allergen_is_returned_never_dropped():
         ("peanut allergy", {"peanut"}, {"peanut allergy"}),
         ("coconut milk", {"dairy"}, {"coconut milk"}),
         ("sesame and mustard", set(), {"sesame and mustard"}),
+        # The dataset records shellfish but not fish, so seafood is only half checked.
+        ("seafood", {"shellfish"}, {"fish"}),
+        ("Sea Food", {"shellfish"}, {"fish"}),
+        ("sea-food, prawns", {"shellfish"}, {"fish"}),
+        ("no peanuts", {"peanut"}, {"no peanuts"}),
     ],
 )
 def test_phrases_block_every_word_we_know(typed, tracked, untracked):
@@ -110,3 +119,9 @@ def test_phrases_block_every_word_we_know(typed, tracked, untracked):
 
 def test_blank_entries_are_ignored():
     assert normalise_allergens(["", "   ", " , "]) == (set(), set())
+
+
+@pytest.mark.parametrize("typed", ["none", "None.", "no", "nil", "N/A", "NA", "nothing", "no allergies"])
+def test_saying_there_is_none_is_not_an_allergy(typed):
+    assert normalise_allergens([typed]) == (set(), set())
+    assert normalise_allergens([typed, "egg"]) == ({"egg"}, set())

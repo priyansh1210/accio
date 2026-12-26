@@ -24,12 +24,19 @@ ALIASES = {
     "pistachio": {"tree_nut"},
     "walnut": {"tree_nut"},
     "butter": {"dairy"},
+    "buttermilk": {"dairy"},
+    "casein": {"dairy"},
     "cheese": {"dairy"},
+    "cream": {"dairy"},
     "curd": {"dairy"},
+    "dahi": {"dairy"},
     "ghee": {"dairy"},
     "lactose": {"dairy"},
     "milk": {"dairy"},
     "paneer": {"dairy"},
+    "whey": {"dairy"},
+    "yoghurt": {"dairy"},
+    "yogurt": {"dairy"},
     "maida": {"gluten"},
     "wheat": {"gluten"},
     "soya": {"soy"},
@@ -37,8 +44,12 @@ ALIASES = {
     "crab": {"shellfish"},
     "lobster": {"shellfish"},
     "prawn": {"shellfish"},
+    "seafood": {"shellfish"},
     "shrimp": {"shellfish"},
 }
+
+# What people write when they have no allergies.
+NOTHING = {"none", "no", "nil", "na", "n a", "nothing", "no allergy", "no allergies"}
 
 
 def _lookup(name: str) -> set[str]:
@@ -52,12 +63,17 @@ def normalise_allergens(entries: list[str]) -> tuple[set[str], set[str]]:
 
     tracked: dataset allergen names. untracked: entries we could not fully understand,
     so the caller can warn that no dish is verified for them. "coconut milk" is in both:
-    we block dairy, and still warn about the coconut.
+    we block dairy, and still warn about the coconut. "seafood" blocks shellfish and warns about
+    fish, which the dataset does not record.
     """
     tracked: set[str] = set()
     untracked: set[str] = set()
     for entry in entries:
-        words = re.findall(r"[^\W_]+", entry.lower())
+        words = re.findall(r"[^\W_]+", re.sub(r"sea[\s-]+food", "seafood", entry.lower()))
+        if " ".join(words) in NOTHING:
+            continue
+        if "seafood" in words:
+            untracked.add("fish")
         if whole := _lookup("_".join(words)):
             tracked |= whole
             continue
