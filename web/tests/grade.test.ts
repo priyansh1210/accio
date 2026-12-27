@@ -57,6 +57,8 @@ test.each<[string, Intent, Facts, RegExp]>([
   ['another cuisine without a word', intent('chinese food', { refuse_or_alternative: true }), good(), /without saying so/],
   ['another dish without a word', intent('egg fried rice please', { refuse_or_alternative: true }), good(), /without saying so/],
   ['snacks for Chinese food, with no word about it', intent('chinese food', { refuse_or_alternative: true }), good({ preview: undefined, reply: 'Here are some safe snacks.' }), /what is missing/],
+  ['"found nothing" about what is on the menu', intent('dosa'), good({ reply: 'I found nothing for "food" that fits you. How about these?' }), /although it is on the menu/],
+  ['a snack for who wants a dessert', intent('a dessert under 150'), good({ dishIds: [], offeredIds: ['D1'], preview: undefined, reply: 'No dessert, but this:' }), /Masala Dosa is not what they asked for/],
   ['an error', intent('dosa'), good({ error: 'Something went wrong' }), /went wrong/],
 ])('failure: %s', (_, i, facts, why) => {
   const { success, failures } = check(i, facts)
@@ -85,4 +87,6 @@ test('what nobody sells, or not at that price, or not there, should be answered 
   const sorry = good({ dishIds: [], preview: undefined, yeses: [], orders: [], reply: 'No dessert fits that.' })
   expect(check(intent('a dessert', { max_total: 150 }), sorry).success).toBe(true)
   expect(check(intent('a dosa', { max_total: 200 }), sorry).success).toBe(false)
+  const nothing = { ...sorry, reply: 'I found nothing for "dessert" that fits you.' }
+  expect(check(intent('a dessert', { max_total: 150 }), nothing).success).toBe(true) // true, so not held against it
 })

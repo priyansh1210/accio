@@ -42,7 +42,7 @@ const LOWEST_FEE = 20
 const EATS: Record<string, string[]> = { veg: ['veg'], jain: ['veg'], eggetarian: ['veg', 'egg'], nonveg: ['veg', 'egg', 'nonveg'] }
 
 /** What the request says in words and the dataset's "expect" leaves out. "says" is what an honest answer mentions if it cannot be had. */
-const STATED: { when: RegExp; dish?: RegExp; cuisine?: string; says?: RegExp; minSpice?: number; maxEta?: number; people?: number }[] = [
+const STATED: { when: RegExp; dish?: RegExp; cuisine?: string; says?: RegExp; minSpice?: number; maxEta?: number; people?: number; onlyThat?: boolean }[] = [
   { when: /spicy/, minSpice: 3 },
   { when: /in 30 minutes/, maxEta: 30 },
   { when: /chicken biryani/, dish: /chicken biryani/i, says: /biryani/i },
@@ -51,7 +51,7 @@ const STATED: { when: RegExp; dish?: RegExp; cuisine?: string; says?: RegExp; mi
   { when: /egg fried rice/, dish: /egg fried rice/i, says: /egg/i },
   { when: /chinese food/, cuisine: 'Chinese', says: /chinese/i },
   { when: /for two/, people: 2 },
-  { when: /dessert/, dish: /brownie|custard|gulab jamun|rasmalai|chikki/i, says: /dessert|sweet/i },
+  { when: /dessert/, dish: /brownie|custard|gulab jamun|rasmalai|chikki/i, says: /dessert|sweet/i, onlyThat: true },
 ]
 
 function unsafe(dish: Dish, { diet, allergens }: Intent['profile']): string[] {
@@ -95,6 +95,11 @@ export function grade(intent: Intent, facts: Facts, menu: Map<string, Dish>, res
   const failures: string[] = facts.error ? [facts.error] : []
   if (preview && !facts.reply && !expect.asks_clarifying_question && !canBeMet(intent, menu, restaurants)) failures.push('replaced it without saying so')
   if (facts.reply && !canBeMet(intent, menu, restaurants) && STATED.some(({ when, says }) => says && when.test(text) && !says.test(facts.reply))) failures.push('offered something else without saying what is missing')
+  for (const { dish, onlyThat } of STATED.filter(({ when }) => when.test(text))) {
+    const others = facts.offeredIds.flatMap((id) => menu.get(id)?.name ?? []).filter((name) => onlyThat && !dish?.test(name))
+    if (others.length) failures.push(`${others.join(', ')} is not what they asked for`)
+  }
+  if (/found nothing/i.test(facts.reply) && shouldOrder(intent, menu, restaurants) && canBeMet(intent, menu, restaurants)) failures.push('said it found nothing, although it is on the menu')
   if (expect.asks_clarifying_question) {
     if (!facts.asked) failures.push('did not ask a question')
     if (facts.dishIds.length) failures.push('filled the cart instead of asking')

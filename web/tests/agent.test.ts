@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { dynamicTool, jsonSchema, type ToolSet, type UIMessage } from 'ai'
 import { expect, test, vi } from 'vitest'
 import { answer, recent } from '@/lib/agent'
@@ -159,6 +161,43 @@ test.each<[string, string, object[], boolean]>([
   expect(names).toContain('offer_dishes')
 })
 
+// Evals 13 and 30: Genie said that it found nothing, and then listed exactly what they had asked for.
+test.each<[string, string, object[], object, boolean]>([
+  ['"food" is not the name of a dish', 'jain food, gluten free', [{ query: 'jain food, gluten free' }, {}], { name: 'Jeera Rice' }, true],
+  ['nor are two diets', 'jain and gluten free', [{ query: 'jain gluten free' }, {}], { name: 'Jeera Rice' }, true],
+  ['nor is a meal or a taste', 'a light spicy lunch', [{ query: 'light spicy lunch' }, {}], { name: 'Jeera Rice' }, true],
+  ['but a dish next to such a word still counts', 'prawn curry for lunch', [{ query: 'prawn curry lunch' }, {}], { name: 'Jeera Rice' }, false],
+  ['a dessert was found, whatever its name is', 'a dessert under 150', [{ query: 'desert', max_total: 150 }, { max_total: 150 }], { name: 'Fruit Custard (Special)' }, true],
+  ['also if the cuisine came back empty', 'a dessert under 150', [{ cuisine: 'Desserts', max_total: 150 }, { max_total: 150 }], { name: 'Gulab Jamun' }, true],
+  ['nor is a whole sentence', 'something spicy under 300 in 30 minutes', [{ query: 'something spicy under 300 in 30 minutes' }, {}], { name: 'Jeera Rice' }, true],
+  ['a sentence about a dessert is about a dessert', 'a dessert under 150', [{ query: 'a dessert under 150', max_total: 150 }, { max_total: 150 }], { name: 'Fruit Custard' }, true],
+  ['something else is still no dessert', 'a dessert under 150', [{ query: 'dessert', max_total: 150 }, { max_total: 150 }], { name: 'Jeera Rice' }, false],
+  ['nor is one above their limit', 'a dessert under 150', [{ query: 'dessert', max_total: 150 }, {}], { name: 'Fruit Custard' }, false],
+  ['nor one from a closed restaurant', 'a dessert under 150', [{ query: 'dessert', max_total: 150 }, { max_total: 150 }], { name: 'Fruit Custard', is_open: false }, false],
+])('%s', async (_, text, [first, second], { name, is_open = true }: { name?: string; is_open?: boolean }, sold) => {
+  const { run: ran, tools } = setup()
+  const restaurant = { id: 'R001', name: 'Hub 1', is_open, delivery_fee: 20, dishes: [{ id: 'D1', name, price: 100, eta_minutes: 30 }] }
+  ran.search_restaurants
+    .mockResolvedValueOnce({ structuredContent: { total_restaurants: 0, restaurants: [], blocked_for_safety: [] } })
+    .mockResolvedValue({ structuredContent: { total_restaurants: 1, restaurants: [restaurant], blocked_for_safety: [] } })
+  const model = scripted(calls('search_restaurants', first), calls('search_restaurants', second), calls('offer_dishes', { reason: 'user_asked_about_dishes', reply: 'Have a look.', dish_ids: [] }))
+  const result = await run(model, tools, [say(text)])
+  expect(model.doStreamCalls.at(-1)?.tools?.some((tool) => tool.name === 'add_to_cart')).toBe(sold)
+  const { text: reply } = (await result.toolResults).at(-1)?.output as { text: string }
+  expect(reply.startsWith('I found nothing for')).toBe(!sold)
+})
+
+test('every dish on the menu is still missed by name', async () => {
+  const dishes: { name: string }[] = JSON.parse(readFileSync(join(import.meta.dirname, '../../backend/data/dishes.json'), 'utf8'))
+  const names = [...new Set(dishes.map(({ name }) => name.replace(/ \(.*/, '')))]
+  expect(names.length).toBeGreaterThan(40)
+  for (const name of names) {
+    const model = scripted(calls('search_restaurants', { query: name }), calls('offer_dishes', { reason: 'user_asked_about_dishes', reply: 'Sorry.', dish_ids: [] }))
+    const result = await run(model, setup().tools, [say(`${name} please`)])
+    expect((await result.toolResults).at(-1)?.output).toMatchObject({ text: `I found nothing for "${name.toLowerCase()}" that fits you. Sorry.` })
+  }
+})
+
 test.each<[string, string, string, boolean]>([
   ['a restaurant with the dish in its name does not sell it', 'Biryani for two', 'biryani', false],
   ['the restaurant they named is what they asked for', 'order from Biryani Express 31', 'Biryani Express 31', true],
@@ -276,6 +315,28 @@ test('it can only offer safe dishes that a search returned, in words written by 
   expect((await result.toolResults).at(-1)?.output).toEqual({ text: 'Nobody sells that.\n- Idli, ₹90 plus ₹25 delivery, 20 min, Dosa Point', dish_ids: ['D1'] })
   expect(model.doStreamCalls.map((call) => call.toolChoice?.type)).toEqual(Array(6).fill('required'))
   expect(JSON.stringify(model.doStreamCalls[2]?.prompt)).toContain('D99 did not come from a search')
+})
+
+// Eval 20: asked for a dessert under 150, Genie offered Pani Puri for 136 plus 30 delivery and wrote that it fits the price.
+test.each<[string, string, string, [string, number][], string, string[]]>([
+  ['no dessert means no list, not a snack instead', 'a dessert under 150', 'dessert', [['Pani Puri', 100]], 'I found nothing for "dessert" that fits you. Try another dish, or change what you asked for.', []],
+  ['also if the search was the whole sentence', 'a dessert under 150', 'a dessert under 150', [['Pani Puri', 100]], 'I found nothing for "a dessert under 150" that fits you. Try another dish, or change what you asked for.', []],
+  ['a dessert above the limit is shown as that', 'a veg dessert under 150', 'veg dessert', [['Pani Puri', 100], ['Gulab Jamun', 121]], 'I found nothing for "veg dessert" that fits you. The closest I found costs more than ₹150 with delivery:', ['Gulab Jamun']],
+  ['so is any other dish', 'a snack under 150', 'snack', [['Pani Puri', 136]], 'The closest I found costs more than ₹150 with delivery:', ['Pani Puri']],
+  ['but only if nothing stays within it, delivery included', 'a snack under 150', 'snack', [['Pani Puri', 121], ['Dabeli', 120]], 'This fits the price:', ['Dabeli']],
+  ['a dish with "sweet" in its name is not a dessert', 'sweet corn soup', 'sweet corn soup', [['Pani Puri', 100]], 'I found nothing for "sweet corn soup" that fits you. This fits the price:', ['Pani Puri']],
+])('%s', async (_, text, query, dishes, reply, offered) => {
+  const { run: ran, tools } = setup()
+  const restaurant = { id: 'R001', name: 'Hub 1', is_open: true, delivery_fee: 30, dishes: dishes.map(([name, price]) => ({ id: name, name, price, eta_minutes: 30 })) }
+  ran.search_restaurants
+    .mockResolvedValueOnce({ structuredContent: { total_restaurants: 0, restaurants: [], blocked_for_safety: [] } })
+    .mockResolvedValue({ structuredContent: { total_restaurants: 1, restaurants: [restaurant], blocked_for_safety: [] } })
+  const offer = calls('offer_dishes', { reason: 'not_available', reply: 'This fits the price:', dish_ids: dishes.map(([name]) => name) })
+  const result = await run(scripted(calls('search_restaurants', { query, max_total: 150 }), calls('search_restaurants', {}), offer), tools, [say(text)])
+  const output = (await result.toolResults).at(-1)?.output as { text: string; dish_ids: string[] }
+  expect(output.text.split('\n')[0]).toBe(reply)
+  expect(output.dish_ids).toEqual(offered)
+  expect(output.text.split('\n')).toHaveLength(1 + offered.length)
 })
 
 test('it may talk again when the cart is empty or the preview was refused', async () => {
