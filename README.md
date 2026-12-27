@@ -65,7 +65,7 @@ cd backend && .venv\Scripts\python -m pytest   # needs the database, uses its ow
 cd web && npm test                              # no key, no network
 ```
 
-On 27 December 2026, all 218 backend tests and 191 web tests pass. What they cover is in [ARCHITECTURE.md](ARCHITECTURE.md#tests).
+On 27 December 2026, all 218 backend tests and 192 web tests pass. What they cover is in [ARCHITECTURE.md](ARCHITECTURE.md#tests).
 
 ## Evals
 

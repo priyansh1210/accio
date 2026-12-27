@@ -194,6 +194,24 @@ test('with nothing to go on, the first message can only be answered with a quest
   expect(await offered([say('something nice'), asked, say('anything')], empty)).toContain('add_to_cart') // one question is enough
 })
 
+test('a reply in letters the user did not write in is sent back once', async () => {
+  const hindi = 'आपको क्या पसंद है?'
+  const ask = (question: string) => calls('ask_user', { question })
+  const offer = (reply: string) => calls('offer_dishes', { reason: 'user_asked_about_dishes', reply, dish_ids: [] })
+  const answers = async (messages: UIMessage[], ...script: ReturnType<typeof calls>[]) => {
+    const model = scripted(...script)
+    const last = (await (await run(model, setup().tools, messages)).toolResults).at(-1)?.output
+    expect(model.doStreamCalls.map((call) => call.toolChoice?.type)).toEqual(model.doStreamCalls.map(() => 'required')) // never free to just write
+    return [model.doStreamCalls.length, typeof last === 'string' ? last : (last as { text: string }).text]
+  }
+  expect(await answers([say('something nice')], ask(hindi), ask('What do you like?'))).toEqual([2, 'What do you like?'])
+  expect(await answers([say('is it spicy')], ask(hindi), ask('Which dish?'))).toEqual([2, 'Which dish?'])
+  expect(await answers([say('show me curries')], offer(hindi), offer('None today.'))).toEqual([2, 'None today.'])
+  expect(await answers([say('reply in Hindi please')], ask(hindi), ask(hindi))).toEqual([2, hindi]) // it insists, so there is a reason
+  expect(await answers([say('कुछ अच्छा खिलाओ')], ask(hindi))).toEqual([1, hindi])
+  expect(await answers([say('कुछ अच्छा खिलाओ'), previewed, say('ok')], ask(hindi))).toEqual([1, hindi])
+})
+
 const cartTool = (input: object) => calls('add_to_cart', { dish_id: 'D0001', ...input })
 
 test('the last cart change is followed by the preview, without asking a model', async () => {
@@ -241,7 +259,7 @@ test('code says what is missing, whatever the model writes', async () => {
   // Eval 3: "no safe curry" is not the same as no prawn curry.
   expect(await reply('I want prawn curry', { query: 'prawn curry' }, 'No safe curry for you.')).toBe('I found nothing for "prawn curry" that fits you. No safe curry for you.')
   expect(await reply('Biryani for two', { query: 'biryani' }, 'A few biryani-like options:')).toBe('I found nothing for "biryani" that fits you. A few biryani-like options:')
-  expect(await reply('chinese food', { cuisine: 'Chinese' }, 'चाइनीज़ नहीं है।')).toBe('I found nothing for "chinese" that fits you. चाइनीज़ नहीं है।')
+  expect(await reply('chinese खाना', { cuisine: 'Chinese' }, 'चाइनीज़ नहीं है।')).toBe('I found nothing for "chinese" that fits you. चाइनीज़ नहीं है।')
   expect(await reply('something light', { max_spice: 1 }, 'Nothing light today.')).toBe('Nothing light today.')
 })
 

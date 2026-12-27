@@ -18,6 +18,8 @@ const HISTORY_KEPT = 100_000
 const OFFERED = 3
 /** Enough to go on, so the first step is to look, not to ask. The prompt says so too, but the models did not always listen. */
 const DIET = /\b(jain|veg|vegetarian|vegan|eggless|non[- ]?veg|\w+[- ]free)\b/i
+/** A letter that is not Latin, such as Hindi. */
+const OTHER_SCRIPT = /[^\P{L}\p{Script=Latin}]/u
 /** Longer wishes are not repeated back to the user. */
 const WISH_KEPT = 80
 
@@ -33,11 +35,21 @@ const ENDS_TURN = ['preview_order', 'place_order', ...TALKING]
 const ASKED_FOR_MORE = ['add_to_cart', 'update_cart_item']
 const MORE = { type: 'boolean', description: 'true only if this request needs another cart change after this one, such as a second dish or taking out the dish being swapped' } as const
 
+/** Sends a reply back, once, if the user never wrote in its script. The prompt says so too, but "something nice" was answered in Hindi. */
+function inTheirScript(said: string) {
+  let sentBack = OTHER_SCRIPT.test(said)
+  return (reply: string) => {
+    if (sentBack || !OTHER_SCRIPT.test(reply)) return reply
+    sentBack = true
+    throw new Refused('The user does not write in this script. Say it again in the language and letters of their latest message.')
+  }
+}
+
 /**
  * Asking is a tool, so that every turn starts with a visible choice between asking and looking
  * things up. Free to write text straight away, the models suggested dishes that do not exist.
  */
-const askUser = tool({
+const askUser = (checked: (reply: string) => string) => tool({
   description: 'Ask the user one short question when there is nothing to go on, or reply to small talk. Never name dishes or prices here.',
   inputSchema: jsonSchema<{ question: string }>({
     type: 'object',
@@ -45,7 +57,7 @@ const askUser = tool({
     required: ['question'],
     additionalProperties: false,
   }),
-  execute: async ({ question }) => question,
+  execute: async ({ question }) => checked(question),
 })
 
 /**
@@ -53,7 +65,7 @@ const askUser = tool({
  * listed dishes instead of putting the best one in a preview, and the smallest one made dishes up.
  * So it only passes on ids, and code writes the list from what the searches of this answer found.
  */
-const offerDishes = (found: Found, missing: () => string | undefined, sentBack = { empty: false }) => tool({
+const offerDishes = (found: Found, missing: () => string | undefined, checked: (reply: string) => string, sentBack = { empty: false }) => tool({
   description: 'Reply about dishes without putting one in the cart. Only if the user asked to see options or asked something about dishes, or if what they want is unsafe for them or not sold. In every other case choose one dish yourself and call add_to_cart.',
   inputSchema: jsonSchema<{ reason: string; reply: string; dish_ids: string[] }>({
     type: 'object',
@@ -66,6 +78,7 @@ const offerDishes = (found: Found, missing: () => string | undefined, sentBack =
     additionalProperties: false,
   }),
   execute: async ({ reason, reply, dish_ids }): Promise<Offer> => {
+    checked(reply)
     const unknown = dish_ids.filter((id) => !found.has(id))
     if (unknown.length) throw new Refused(`${unknown.join(', ')} did not come from a search in this answer. Search first, then use the ids it returns.`)
     if (!dish_ids.length && reason !== 'user_asked_about_dishes' && !sentBack.empty) {
@@ -102,7 +115,7 @@ SAFETY
 
 STYLE
 - Plain text, no Markdown, no ids. At most three short sentences, or a short list with one dish per line.
-- Reply in the user's language, including Hinglish.
+- Reply in the language and letters of the user's latest message: English gets English, Hinglish gets Hinglish in Latin letters, Hindi gets Hindi. Their city does not matter.
 - Only help with food orders on Twiggy.`
 
 /** Twiggy said no. The message is written for the user. */
@@ -122,9 +135,10 @@ export async function answer(options: {
   const confirmationId = approvedConfirmation(messages)
   const found: Found = new Map()
   let missing: string | undefined
-  const tools: ToolSet = { ...guarded(options.tools, confirmationId, found), ask_user: askUser, offer_dishes: offerDishes(found, () => missing) }
-  const withoutOrdering = Object.keys(tools).filter((name) => name !== 'place_order')
   const said = messages.filter((message) => message.role === 'user').map(textOf).join('\n').toLowerCase()
+  const checked = inTheirScript(said)
+  const tools: ToolSet = { ...guarded(options.tools, confirmationId, found), ask_user: askUser(checked), offer_dishes: offerDishes(found, () => missing, checked) }
+  const withoutOrdering = Object.keys(tools).filter((name) => name !== 'place_order')
   const namesDiet = DIET.test(textOf(messages.at(-1)))
   // Only the first message: after one question, "anything" is an answer.
   const mustAsk = messages.length === 1 && nothingToGoOn(textOf(messages[0]), turn.cart.items.length === 0)
@@ -215,7 +229,7 @@ function alike(a: string, b: string): boolean {
  */
 function notSold(steps: StepResult<ToolSet>[], said: string): string | undefined {
   const words = wordsIn(said)
-  const otherScript = /[^\P{L}\p{Script=Latin}]/u.test(said) // Hindi cannot be compared with a search in English, so trust the search
+  const otherScript = OTHER_SCRIPT.test(said) // Hindi cannot be compared with a search in English, so trust the search
   const wasSaid = (word: string) => otherScript || words.some((other) => alike(word, other))
   const searches = steps.flatMap((step) => step.toolResults).filter((result) => result.toolName === 'search_restaurants').map(({ input, output }) => {
     const { query = '', cuisine = '' } = input as { query?: string; cuisine?: string | null }
@@ -230,10 +244,10 @@ function notSold(steps: StepResult<ToolSet>[], said: string): string | undefined
   if (cuisines.length && cuisines.every(({ empty }) => empty) && dishes.every(({ noDish }) => noDish)) return cuisines[0]!.cuisine ?? undefined
 }
 
-/** Free to write after a search or a refused offer, the models list dishes, or invent some if nothing was found. */
+/** Free to write after a search or a refused reply, the models list dishes, or invent some if nothing was found. */
 function justSearched(steps: StepResult<ToolSet>[]): boolean {
   const last = steps.at(-1)?.content.findLast((part) => part.type === 'tool-result' || part.type === 'tool-error')
-  return last !== undefined && [...LOOKUPS, 'offer_dishes'].includes(last.toolName)
+  return last !== undefined && [...LOOKUPS, ...TALKING].includes(last.toolName)
 }
 
 /**
