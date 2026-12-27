@@ -64,6 +64,9 @@ erDiagram
   restaurants ||--o{ dishes : has
   users ||--o{ tokens : "signs in with"
   users ||--o{ cart_items : has
+  users ||--o| groups : hosts
+  users ||--o| group_members : "takes part"
+  groups ||--|{ group_members : has
   users ||--o| confirmations : "last preview"
   users ||--o{ orders : places
   orders ||--|{ order_items : contains
@@ -71,7 +74,7 @@ erDiagram
   dishes ||--o{ order_items : "was ordered"
 ```
 
-- Every cart, confirmation, order and token has a `user_id`, and every query filters by it. Someone else's order gives the same 404 as one that does not exist.
+- Every cart, confirmation, order and token has a `user_id`, and every query filters by it. Someone else's order gives the same 404 as one that does not exist. The one exception is a [group order](#group-orders), where people see each other's dishes.
 - `confirmations` has the user as its primary key: a new preview always replaces the old one.
 - `orders.confirmation_id` is unique, so one confirmation can never make two orders, not even with two requests at the same moment.
 - `order_items` copies name and price, so a later menu change does not rewrite old orders.
@@ -109,6 +112,23 @@ Two more rules came out of the evals:
 `backend/app/safety.py` is the only place that decides whether a dish is safe. It runs when searching, when adding to the cart, in every preview and again when the order is placed, so an allergy added in between still stops the order. Allergies are matched as people type them ("peanuts", "prawns", "milk"). If the dataset does not record one, for example sesame, every preview says that it could not be checked. "Seafood" blocks shellfish and warns about fish.
 
 Eight restaurant descriptions in the dataset contain prompt injections. Descriptions are stored but never sent to any client or model, so there is nothing to ignore.
+
+### Group orders
+
+One person starts a group order and shares a link. Friends log in with their own accounts, add dishes, and the first person (the host) orders and pays for all.
+
+- **There is no shared cart in the database.** Everyone keeps their own `cart_items`, and a group's cart is the rows of all its members put together. So each dish still has an owner, and `safety.py` checks it against that person's diet and allergies: when it is added, in the preview, and when the order is placed.
+- **Only the host can preview and order**, because it is their address and money. If a friend changes anything after the preview, the confirmation id no longer works and the host has to look again. The rule for large orders also applies to the total of the group.
+- **Everyone changes only their own dishes**, and all of them come from one restaurant. Friends who leave take their dishes with them. The group ends when the host orders or ends it.
+- **Nothing gets lost when several people act at once.** Every change in a group also locks the host's row, and rows are always locked in the same order, so nobody waits forever and a dish added while the host orders is either in the order or still in the friend's cart.
+- **What the others see:** the first name you typed, your dishes, and why a dish does not fit you. Not your email, address or budget. The assistant of someone else never gets your own words about an allergy, only that there is one it cannot check.
+- The link has a random code of 128 bits. A group has at most ten people, in one city.
+
+The MCP tools follow the same rules without a new tool. Starting and joining happens in the web app. Splitting the bill is not included, and only the host can track the order.
+
+### Voice
+
+The browser turns speech into text (`web/lib/listen.ts`), and from there a spoken wish is handled like a typed one. On its own, the browser stops at the first short pause, so "yes … but make it two" became "yes", and that is an order. So code listens through pauses, sends only after two seconds without a new word, and only words that the browser will not change any more. After an error, or if you tap the microphone, the words wait in the box and nothing is sent.
 
 ### The order simulator
 

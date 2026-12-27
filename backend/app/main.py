@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from app import accounts, cart, catalogue, limits, orders
+from app import accounts, cart, catalogue, groups, limits, orders
 from app.accounts import User
 from app.inputs import (
     NO_NUL,
@@ -376,8 +376,41 @@ def rate_order(order_id: OrderId, body: Rating, user: CurrentUser, conn: Conn) -
     return orders.rate_order(conn, user.id, order_id, body.stars)
 
 
+# Friends see this name, and so may the assistant of the host. Letters only leaves little room for instructions.
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20, pattern=r"^\p{L}[\p{L}\p{M} .'-]*$")]
+
+
+class NewGroup(BaseModel):
+    name: Name
+
+
+class Joining(NewGroup):
+    invite: str = Field(max_length=50, pattern=NO_NUL)
+
+
+@app.get("/api/group")
+def view_group(user: CurrentUser, conn: Conn) -> groups.Group | None:
+    return groups.view_group(conn, user.id)
+
+
+@app.post("/api/group", status_code=201)
+def start_group(body: NewGroup, user: CurrentUser, conn: Conn) -> groups.Group:
+    return groups.start_group(conn, user.id, body.name)
+
+
+@app.post("/api/group/join")
+def join_group(body: Joining, user: CurrentUser, conn: Conn) -> groups.Group:
+    return groups.join_group(conn, user.id, body.invite, body.name)
+
+
+@app.delete("/api/group", status_code=204)
+def leave_group(user: CurrentUser, conn: Conn) -> None:
+    groups.leave_group(conn, user.id)
+
+
 class ChatTurn(TypedDict):
     user: User
+    group: groups.Group | None
     cart: cart.Cart
     orders: list[orders.Order]
 
@@ -386,4 +419,9 @@ class ChatTurn(TypedDict):
 def chat_turn(user: CurrentUser, conn: Conn) -> ChatTurn:
     """What Genie needs to know before it answers. Counted, because all users share one AI allowance."""
     limits.count(conn, f"chat {user.id}", limit=30, minutes=60)
-    return {"user": user, "cart": cart.view_cart(conn, user), "orders": orders.recent_orders(conn, user.id)}
+    return {
+        "user": user,
+        "group": groups.view_group(conn, user.id),
+        "cart": cart.view_cart(conn, user),
+        "orders": orders.recent_orders(conn, user.id),
+    }

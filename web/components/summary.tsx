@@ -16,7 +16,7 @@ export function Bill({ cart }: { cart: Cart }) {
       <table>
         <tbody>
           {cart.items.map((item) => (
-            <tr key={item.dish_id}><td>{item.quantity} × {item.name}</td><td>₹{item.line_total}</td></tr>
+            <tr key={item.dish_id}><td>{item.quantity} × {item.name}{item.ordered_by && <small>{item.ordered_by}</small>}</td><td>₹{item.line_total}</td></tr>
           ))}
           <tr><td>Delivery</td><td>₹{cart.delivery_fee}</td></tr>
         </tbody>
@@ -46,7 +46,7 @@ export function OrderStatus({ order }: { order: Order }) {
           <g className="rider" style={{ offsetDistance: `${14 + stage * 19.5}%` }}><Scooter /></g>
         </svg>
       )}
-      <p className="muted">{order.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</p>
+      <p className="muted">{order.items.map((item) => `${item.quantity} × ${item.name}${item.ordered_by ? ` (${item.ordered_by})` : ''}`).join(', ')}</p>
       <p className="muted">{order.restaurant_name} · ₹{order.total} · {order.order_id}</p>
     </div>
   )

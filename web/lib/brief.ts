@@ -81,7 +81,7 @@ export function cart(c: Cart): string {
   if (c.items.length === 0) return 'The cart is empty.'
   return [
     `Cart from ${c.restaurant_id} ${c.restaurant_name}:`,
-    ...c.items.map((i) => `- ${i.quantity} x ${i.dish_id} ${i.name}, ₹${i.unit_price} each`),
+    ...c.items.map((i) => `- ${i.quantity} x ${i.dish_id} ${i.name}, ₹${i.unit_price} each${i.yours === undefined ? '' : `, ${i.yours} of them added by this user`}`),
     `Total ₹${c.total} with ₹${c.delivery_fee} delivery, ${c.eta_minutes} min`,
     ...[...c.problems, ...c.warnings],
   ].join('\n')
@@ -100,11 +100,21 @@ function placed(result: Placed): string {
     : `Ordered. ${order(result)}`
 }
 
-export function situation({ user, cart: now, orders }: ChatTurn): string {
+/** Without the names: friends typed those, and the model of someone else need not read them. */
+function together(isHost: boolean, now: Cart): string {
+  return [
+    'GROUP ORDER: the cart below holds the dishes of several people. The user can add dishes, and change or remove only what they added.',
+    isHost ? 'The user is the host: they preview and order for everyone.' : 'The user is a guest: only the host can preview and order.',
+    now.restaurant_id ? `Everything has to come from ${now.restaurant_id} ${now.restaurant_name}: call get_menu with that id instead of searching.` : '',
+  ].join(' ')
+}
+
+export function situation({ user, group, cart: now, orders }: ChatTurn): string {
   const allergens = [...user.allergens, ...user.untracked_allergens.map((a) => `${a} (Twiggy cannot check this one)`)]
   const favourite = usual(orders)
   return [
     `City: ${user.city}. Diet: ${user.diet}. Allergens: ${allergens.join(', ') || 'none'}. Budget: ${user.budget === null ? 'not set' : `₹${user.budget}, which is not a limit: above it the app asks for a second yes`}.`,
+    ...(group ? [together(group.is_host, now)] : []),
     cart(now),
     favourite ? `Their usual: ${favourite.dish_id} ${favourite.name} from ${favourite.restaurant_name}.` : 'They have no usual yet.',
     `It is time for: ${mealAt(new Date())}.`,

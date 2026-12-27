@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { dynamicTool, jsonSchema, type ToolSet, type UIMessage } from 'ai'
 import { expect, test, vi } from 'vitest'
 import { answer, recent } from '@/lib/agent'
-import { brief } from '@/lib/brief'
+import { brief, situation } from '@/lib/brief'
 import type { Cart, ChatTurn } from '@/lib/types'
 import { calls, says, scripted } from './fakes'
 
@@ -17,7 +17,7 @@ const turn: ChatTurn = {
     email: 'asha@example.com', address: '12 Secret Lane', city: 'Pune', lat: 1, lng: 2, diet: 'veg',
     allergens: ['peanut'], untracked_allergens: ['sesame'], budget: 400,
   },
-  cart, orders: [],
+  group: null, cart, orders: [],
 }
 const order = { order_id: 'TW-1', status: 'PLACED', restaurant_name: 'Dosa Point', items: [], total: 120, minutes_left: 25 }
 
@@ -43,8 +43,8 @@ const previewed: UIMessage = {
   }],
 }
 
-async function run(model: ReturnType<typeof scripted>, tools: ToolSet, messages: UIMessage[]) {
-  const result = await answer({ model, tools, messages, turn })
+async function run(model: ReturnType<typeof scripted>, tools: ToolSet, messages: UIMessage[], group: ChatTurn['group'] = null) {
+  const result = await answer({ model, tools, messages, turn: { ...turn, group } })
   await result.consumeStream()
   return result
 }
@@ -260,6 +260,44 @@ test('the last cart change is followed by the preview, without asking a model', 
   expect(model.doStreamCalls).toHaveLength(2)
   expect(ran.preview_order).toHaveBeenCalledOnce()
   expect(ran.add_to_cart.mock.calls.map(([input]) => input)).toEqual([{ dish_id: 'D0001' }, { dish_id: 'D0001' }]) // the backend refuses arguments it does not know
+})
+
+const shared = { ...cart, items: [{ ...cart.items[0]!, quantity: 3, ordered_by: 'Asha × 1, Ravi × 2', yours: 2 }] }
+const guest = { invite: 'secret-invite', is_host: false, host: 'Asha', people: ['Asha', 'Ravi'] }
+
+test('in a group order, a guest adds dishes but never gets a preview', async () => {
+  const { run: ran, tools } = setup()
+  ran.add_to_cart.mockResolvedValue({ structuredContent: shared })
+  const model = scripted(cartTool({ more_to_change: false }), says('unused'))
+  const result = await run(model, tools, [say('a dosa')], guest)
+  expect(ran.preview_order).not.toHaveBeenCalled()
+  expect(model.doStreamCalls).toHaveLength(1) // code says where the dish went
+  expect((await result.toolResults).at(-1)?.output).toContain('Your host orders for everyone')
+  expect(model.doStreamCalls[0]?.tools?.map((tool) => tool.name)).not.toContain('preview_order')
+})
+
+test('a guest who took out all their dishes is not told that they are in the order', async () => {
+  const { run: ran, tools } = setup()
+  ran.add_to_cart.mockResolvedValue({ structuredContent: { ...shared, items: [{ ...shared.items[0], yours: 0 }] } })
+  const model = scripted(cartTool({ more_to_change: false }), says('Done, yours are out.'))
+  expect(await (await run(model, tools, [say('remove mine')], guest)).text).toBe('Done, yours are out.')
+})
+
+test('the host of a group order gets the preview of everything', async () => {
+  const { run: ran, tools } = setup()
+  ran.add_to_cart.mockResolvedValue({ structuredContent: { ...shared, items: [{ ...shared.items[0], yours: 0 }] } })
+  await run(scripted(cartTool({ more_to_change: false })), tools, [say('a dosa')], { ...guest, is_host: true })
+  expect(ran.preview_order).toHaveBeenCalledOnce()
+})
+
+test('Genie knows its part in a group order, but no names and no invite', () => {
+  const told = (is_host: boolean, now: Cart) => situation({ ...turn, cart: now, group: { ...guest, is_host } })
+  expect(told(false, shared)).toMatch(/guest: only the host.*come from R001 Dosa Point/)
+  expect(told(false, shared)).toContain('3 x D0001 Masala Dosa, ₹100 each, 2 of them added by this user')
+  expect(told(true, shared)).toContain('The user is the host')
+  expect(told(false, { ...cart, restaurant_id: null, restaurant_name: null, items: [] })).not.toContain('come from')
+  expect(told(false, shared)).not.toMatch(/Asha|Ravi|secret-invite/)
+  expect(situation({ ...turn })).not.toMatch(/GROUP|added by/)
 })
 
 test('a model that sends null instead of arguments still gets its answer', async () => {

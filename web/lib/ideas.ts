@@ -7,7 +7,8 @@ export function usual(orders: Order[]): Usual | undefined {
   const counts = new Map<string, Usual & { times: number }>()
   for (const { status, restaurant_name, items } of orders) {
     if (status === 'CANCELLED') continue
-    for (const { dish_id, name } of items) {
+    for (const { dish_id, name, ordered_by } of items) {
+      if (ordered_by) continue // in a group order it may be the dish of a friend
       const seen = counts.get(dish_id) ?? { dish_id, name, restaurant_name, times: 0 }
       counts.set(dish_id, { ...seen, times: seen.times + 1 })
     }

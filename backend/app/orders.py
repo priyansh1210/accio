@@ -10,8 +10,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app import limits
-from app.accounts import lock_user
-from app.cart import Cart, Refused, clear_cart, view_cart
+from app.accounts import User, group_host, lock_user
+from app.cart import Cart, Refused, view_cart
 from app.catalogue import NotFound
 
 CONFIRMATION_MINUTES = 10
@@ -22,8 +22,9 @@ FINISHED = ("DELIVERED", "CANCELLED")
 # With the items and the database's clock, so a list of orders is still one query.
 SELECT_ORDER = """
     SELECT o.*, r.name AS restaurant_name, now() AS now,
-           (SELECT json_agg(json_build_object('dish_id', i.dish_id, 'name', i.name,
-                                              'unit_price', i.unit_price, 'quantity', i.quantity) ORDER BY i.dish_id)
+           (SELECT json_agg(json_strip_nulls(json_build_object('dish_id', i.dish_id, 'name', i.name,
+                                              'unit_price', i.unit_price, 'quantity', i.quantity,
+                                              'ordered_by', i.ordered_by)) ORDER BY i.dish_id)
             FROM order_items i WHERE i.order_id = o.id) AS items
     FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
 """
@@ -39,6 +40,7 @@ class OrderItem(TypedDict):
     name: str
     unit_price: int
     quantity: int
+    ordered_by: NotRequired[str]
 
 
 class Order(TypedDict):
@@ -74,7 +76,7 @@ class Placed(TypedDict):
 def preview_order(conn: psycopg.Connection, user_id: UUID) -> Preview:
     """Quote the cart and return a confirmation id for exactly that quote."""
     with conn.transaction():
-        user = lock_user(conn, user_id)
+        user = _lock_payer(conn, user_id)
         quote = view_cart(conn, user)
         if quote["problems"]:
             raise Refused(" ".join(quote["problems"]))
@@ -85,7 +87,7 @@ def place_order(conn: psycopg.Connection, user_id: UUID, confirmation_id: str) -
     """Place the previewed order, or ask a second time if it is large or over budget."""
     limits.count(conn, f"order {user_id}", limit=60, minutes=60)  # orders are kept for good
     with conn.transaction():
-        user = lock_user(conn, user_id)
+        user = _lock_payer(conn, user_id)
         used = conn.execute(
             "SELECT id FROM orders WHERE user_id = %s AND confirmation_id = %s", (user_id, confirmation_id)
         ).fetchone()
@@ -121,12 +123,26 @@ def place_order(conn: psycopg.Connection, user_id: UUID, confirmation_id: str) -
         )  # fmt: skip
         with conn.cursor() as cur:
             cur.executemany(
-                "INSERT INTO order_items (order_id, dish_id, name, unit_price, quantity) VALUES (%s, %s, %s, %s, %s)",
-                [(order_id, i["dish_id"], i["name"], i["unit_price"], i["quantity"]) for i in quote["items"]],
+                """INSERT INTO order_items (order_id, dish_id, name, unit_price, quantity, ordered_by)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                [(order_id, i["dish_id"], i["name"], i["unit_price"], i["quantity"], i.get("ordered_by")) for i in quote["items"]],
             )
         conn.execute("DELETE FROM confirmations WHERE user_id = %s", (user_id,))
-        clear_cart(conn, user_id)
+        conn.execute(
+            """DELETE FROM cart_items WHERE user_id = %(id)s
+               OR user_id IN (SELECT user_id FROM group_members WHERE host_id = %(id)s)""",
+            {"id": user_id},
+        )
+        conn.execute("DELETE FROM groups WHERE host_id = %s", (user_id,))  # a group is for one order
         return track_order(conn, user_id, order_id)
+
+
+def _lock_payer(conn: psycopg.Connection, user_id: UUID) -> User:
+    """In a group order only the host can preview and order: it is their address and their money."""
+    user = lock_user(conn, user_id)
+    if group_host(conn, user_id) not in (None, user_id):
+        raise Refused("Your dishes are in the group order. Only its host can preview and place it.")
+    return user
 
 
 def _new_confirmation(conn: psycopg.Connection, user_id: UUID, quote: dict, *, asked_twice: bool) -> dict:

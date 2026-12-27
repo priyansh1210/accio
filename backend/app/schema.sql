@@ -78,6 +78,22 @@ CREATE TABLE IF NOT EXISTS cart_items (
     PRIMARY KEY (user_id, dish_id)
 );
 
+-- A group order lasts until the host orders or ends it. Everyone has cart_items of their own.
+CREATE TABLE IF NOT EXISTS groups (
+    host_id    uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    code       text NOT NULL UNIQUE,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- The host is in here too. One row per user, so nobody is in two groups.
+CREATE TABLE IF NOT EXISTS group_members (
+    user_id   uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    host_id   uuid NOT NULL REFERENCES groups (host_id) ON DELETE CASCADE,
+    name      text NOT NULL,
+    joined_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS group_members_host ON group_members (host_id);
+
 -- One row per user, so a new preview always cancels the one before it.
 CREATE TABLE IF NOT EXISTS confirmations (
     user_id     uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
@@ -115,3 +131,5 @@ CREATE TABLE IF NOT EXISTS order_items (
     quantity   integer NOT NULL CHECK (quantity > 0),
     PRIMARY KEY (order_id, dish_id)
 );
+-- Who gets how many, for example "Asha × 1, Ravi × 2". Only in group orders.
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS ordered_by text;

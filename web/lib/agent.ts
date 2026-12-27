@@ -25,6 +25,7 @@ const DESSERT = wordsIn('dessert sweet')
 const IS_DESSERT = /brownie|custard|gulab jamun|rasmalai|chikki/i
 /** A letter that is not Latin, such as Hindi. */
 const OTHER_SCRIPT = /[^\P{L}\p{Script=Latin}]/u
+const IN_GROUP_ORDER = 'It is in the group order now. Your host orders for everyone. Would you like anything else?'
 const TRY_AGAIN = 'Try another dish, or change what you asked for.'
 /** Longer wishes are not repeated back to the user. */
 const WISH_KEPT = 80
@@ -150,7 +151,8 @@ export async function answer(options: {
   const said = messages.filter((message) => message.role === 'user').map(textOf).join('\n').toLowerCase()
   const checked = inTheirScript(said)
   const tools: ToolSet = { ...guarded(options.tools, confirmationId, found), ask_user: askUser(checked), offer_dishes: offerDishes(found, () => missing, () => limit, checked) }
-  const withoutOrdering = Object.keys(tools).filter((name) => name !== 'place_order')
+  const isGuest = turn.group !== null && !turn.group.is_host // of a group order, where only the host sees a preview
+  const withoutOrdering = Object.keys(tools).filter((name) => name !== 'place_order' && !(isGuest && name === 'preview_order'))
   const namesDiet = DIET.test(textOf(messages.at(-1)))
   // Only the first message: after one question, "anything" is an answer.
   const mustAsk = messages.length === 1 && nothingToGoOn(textOf(messages[0]), turn.cart.items.length === 0)
@@ -168,14 +170,16 @@ export async function answer(options: {
       // The user said yes to a preview. There is nothing left to decide, so no model is asked.
       if (stepNumber === 0 && confirmationId) return { model: always('place_order'), activeTools: ['place_order'] }
       if (mustAsk) return { activeTools: ['ask_user'], toolChoice: 'required' }
-      const owed = owesPreview(steps)
+      const owed = owesPreview(steps, isGuest)
       const searched = justSearched(steps)
       const mustUseTool = stepNumber === 0 || owed || searched
       const lastStep = stepNumber === MAX_STEPS - 1
       missing = notSold(steps, said)
       limit = lowestLimit(steps)
       // Out of steps and still not done. Free to write now, a model could name dishes that do not exist, so code ends the turn.
-      if (owed && (lastStep || nothingFollows(steps))) return { model: always('preview_order'), activeTools: ['preview_order'] }
+      if (owed && (lastStep || nothingFollows(steps))) {
+        return isGuest ? { model: always('ask_user', { question: IN_GROUP_ORDER }), activeTools: ['ask_user'] } : { model: always('preview_order'), activeTools: ['preview_order'] }
+      }
       if (lastStep && searched) return { model: always('offer_dishes', closest(steps, found, textOf(messages.at(-1)).trim(), missing)), activeTools: ['offer_dishes'] }
       const allowed = withoutOrdering.filter((name) => !(missing && ['add_to_cart', 'ask_user'].includes(name)) && !(name === 'ask_user' && namesDiet && stepNumber === 0))
       return { activeTools: owed ? withoutTalking : allowed, toolChoice: lastStep ? 'none' : mustUseTool ? 'required' : 'auto' }
@@ -195,12 +199,12 @@ function closest(steps: StepResult<ToolSet>[], found: Found, wish: string, missi
   return { reason: 'user_asked_about_dishes', reply, dish_ids: (results.findLast((ids) => ids.length) ?? [...found.keys()]).slice(0, OFFERED) }
 }
 
-/** The cart changed and the user has not seen the result yet, so the model may not stop to talk. */
-function owesPreview(steps: StepResult<ToolSet>[]): boolean {
+/** The cart changed and the user has not seen the result yet, so the model may not stop to talk. For a guest, only their own dishes count. */
+function owesPreview(steps: StepResult<ToolSet>[], isGuest: boolean): boolean {
   let owed = false
   for (const part of steps.flatMap((step) => step.content)) {
     if (part.type === 'tool-result' && ['add_to_cart', 'update_cart_item', 'clear_cart'].includes(part.toolName)) {
-      owed = (part.output as Cart).items.length > 0
+      owed = (part.output as Cart).items.some((item) => !isGuest || item.yours)
     }
     if (part.type === 'tool-error' && part.toolName === 'preview_order') owed = false // it has to say why
   }

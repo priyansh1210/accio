@@ -19,3 +19,15 @@ test('saving the profile keeps the exact position, unless they moved', () => {
     expect(moved).not.toHaveProperty('lng')
   }
 })
+
+test('a form for one part of the profile leaves the rest alone, above all the allergies', () => {
+  const careful = { ...user, allergens: ['peanut'], untracked_allergens: ['sesame'], budget: 400 }
+  const only = (fields: Record<string, string>) => {
+    const form = new FormData()
+    for (const [name, value] of Object.entries(fields)) form.set(name, value)
+    return readProfile(form, careful)
+  }
+  expect(only({ address: '1 New Road', city: 'Delhi' })).toEqual({ address: '1 New Road', city: 'Delhi', diet: 'veg', allergens: ['peanut', 'sesame'], budget: 400 })
+  const cleared = only({ diet: 'jain', allergens: '', budget: '' }) // empty on purpose is not the same as not asked
+  expect(cleared).toEqual({ address: '12 MG Road', city: 'Pune', diet: 'jain', allergens: [], budget: null, lat: 18.6, lng: 73.9 })
+})

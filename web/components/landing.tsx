@@ -8,6 +8,7 @@ const ROUTE = 'M-20 70C180 0 320 150 520 80S860 10 1020 90 1180 90 1240 60'
 
 export function Landing({ onDone }: { onDone: () => Promise<unknown> }) {
   const [isNew, setIsNew] = useState(false)
+  const [invited] = useState(() => new URLSearchParams(location.search).has('group'))
   return (
     <div className="landing">
       <header className="bar">
@@ -20,6 +21,7 @@ export function Landing({ onDone }: { onDone: () => Promise<unknown> }) {
         <section className="hero">
           <div className="pitch">
             <h1>Hungry?<br />Just make<br />a <em>wish</em></h1>
+            {invited && <p><strong>A friend invited you to a group order. Log in or create an account to join.</strong></p>}
             <p>Tell Genie what you feel like. It finds the dish, checks it against your diet and allergies, and always asks before ordering.</p>
           </div>
           <div className="scene"><div>

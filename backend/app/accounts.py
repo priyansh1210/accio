@@ -164,12 +164,26 @@ def get_user(conn: psycopg.Connection, user_id: UUID) -> User | None:
     return _load_user(conn, "WHERE u.id = %s", user_id)
 
 
-def lock_user(conn: psycopg.Connection, user_id: UUID) -> User:
+def lock_user(conn: psycopg.Connection, user_id: UUID, also: UUID | None = None) -> User:
     """Re-read the user and make other cart, order and profile changes of theirs wait.
 
     Call it first in the transaction: the profile read at login may be out of date.
+    In a group order the host is locked as well, so that nobody changes a dish while the host orders.
+    Always in the order of their ids, so that two people can never wait for each other.
     """
-    return _load_user(conn, "WHERE u.id = %s FOR UPDATE", user_id)
+    while True:
+        with conn.transaction() as attempt:
+            host_id = also or group_host(conn, user_id)
+            conn.execute("SELECT 1 FROM users WHERE id = ANY(%s) ORDER BY id FOR UPDATE", ([user_id, host_id or user_id],))
+            if also or group_host(conn, user_id) in (host_id, None, user_id):
+                return get_user(conn, user_id)
+            raise psycopg.Rollback(attempt)  # they joined a group while we waited: let go, and lock its host as well
+
+
+def group_host(conn: psycopg.Connection, user_id: UUID) -> UUID | None:
+    """The host of the group order that this user is in. The host is in it too."""
+    row = conn.execute("SELECT host_id FROM group_members WHERE user_id = %s", (user_id,)).fetchone()
+    return row[0] if row else None
 
 
 def _load_user(conn: psycopg.Connection, condition: str, value: bytes | UUID) -> User | None:

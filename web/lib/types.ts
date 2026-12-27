@@ -12,7 +12,10 @@ export type User = {
   budget: number | null
 }
 
-export type CartItem = { dish_id: string; name: string; quantity: number; unit_price: number; line_total: number }
+/** ordered_by and yours are only there in a group order: who gets how many, and how many of them this user can change. */
+export type CartItem = { dish_id: string; name: string; quantity: number; unit_price: number; line_total: number; ordered_by?: string; yours?: number }
+
+export type Group = { invite: string; is_host: boolean; host: string; people: string[] }
 
 export type Cart = {
   restaurant_id: string | null
@@ -34,7 +37,7 @@ export type Order = {
   order_id: string
   status: 'PLACED' | 'ACCEPTED' | 'PREPARING' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED'
   restaurant_name: string
-  items: { dish_id: string; name: string; unit_price: number; quantity: number }[]
+  items: { dish_id: string; name: string; unit_price: number; quantity: number; ordered_by?: string }[]
   total: number
   placed_at: string
   minutes_left: number
@@ -69,7 +72,7 @@ export type Restaurant = {
 
 export type SearchResult = { total_restaurants: number; restaurants: Restaurant[]; blocked_for_safety: string[] }
 
-export type ChatTurn = { user: User; cart: Cart; orders: Order[] }
+export type ChatTurn = { user: User; group: Group | null; cart: Cart; orders: Order[] }
 
 /** Dishes to choose from. Code wrote the text from what a search returned, so nothing in the list is made up. */
 export type Offer = { text: string; dish_ids: string[] }

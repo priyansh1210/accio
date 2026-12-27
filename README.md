@@ -21,9 +21,9 @@ Order food by saying what you feel like, in Twiggy's own chat or in any AI assis
 | G2 | Remembers what you usually order ("my usual") | Done |
 | G3 | Live order tracking, pushed with server-sent events | Done |
 | Bonus | Voice ordering (speech in and out), Hinglish, ideas for the time of day | Done |
-| Bonus | Group orders | Not built |
+| Bonus | Group orders: friends join with a link, each with their own diet and allergies, and one person orders for everyone | [Done](ARCHITECTURE.md#group-orders) |
 
-Voice uses the speech recognition built into Chrome, Edge and Safari; those browsers may send the recording to their own speech service. In other browsers the microphone button is not shown.
+Voice uses the speech recognition built into Chrome, Edge and Safari; those browsers may send the recording to their own speech service. In other browsers the microphone button is not shown. You can pause while you speak: your wish is sent after two seconds of silence. Tap the microphone to stop and check the words first.
 
 ## Run it on your computer
 
@@ -65,7 +65,7 @@ cd backend && .venv\Scripts\python -m pytest   # needs the database, uses its ow
 cd web && npm test                              # no key, no network
 ```
 
-On 27 December 2026, all 218 backend tests and 212 web tests pass. What they cover is in [ARCHITECTURE.md](ARCHITECTURE.md#tests).
+On 27 December 2026, all 251 backend tests and 230 web tests pass. What they cover is in [ARCHITECTURE.md](ARCHITECTURE.md#tests).
 
 ## Evals
 
@@ -205,7 +205,7 @@ I used Claude to write all the code for Twiggy Genie, including the automated te
 | Chat and confirmation | Built the agent loop, streaming replies, session cookie, fallback across three Groq models and the confirmation check. | I wanted Genie to ask a question only when it lacked enough information to act. I reviewed `agent.ts` and `consent.ts` and checked that “yes but make it two” counts as a change request. My safety tests caught all 10 deliberate bugs. |
 | Design and layout | Created the SVG artwork, screens and animations, then adjusted the layout for different screen sizes. | I picked the reference site and asked for a playful, animated design. On my laptop, the bottom row of dishes was cut off. I ran layout checks at 19 screen sizes for the landing page, sign-up form and app, plus the cart panel at the 8 smaller sizes. I also checked text contrast and placed an order in the browser. |
 | New chat, order history and ratings | Added all three features and the backend rating rules. | I noticed these were missing while testing. I checked that each user sees only their own orders and that only the owner can rate a delivered order, from 1 to 5 stars. |
-| Tracking, voice and suggestions | Implemented live updates using server-sent events, speech input and output, “my usual” and suggestions by time of day. | I chose to calculate order status from elapsed time. I tested tracking with PostgreSQL and suggestions with scripted model replies. I tested voice input only with a simulated microphone. |
+| Tracking, voice and suggestions | Implemented live updates using server-sent events, speech input and output, “my usual” and suggestions by time of day. | I chose to calculate order status from elapsed time. I tested tracking with PostgreSQL and suggestions with scripted model replies. The automated voice tests use a simulated microphone. On 27 December I also tested voice with a real one. |
 | Errors and profile changes | Added a clearer message when the backend is unavailable, a retry button and a fix for saved coordinates. | I reproduced the server error and ran the 4 new chat-route tests. I checked that editing a diet or allergy keeps the saved coordinates and that changing the city or address clears them. |
 
 ### What I found during evaluation
@@ -237,8 +237,8 @@ Claude ran the automated security tests. I also did four checks by hand on the l
 
 | Check | Result |
 | --- | --- |
-| Backend tests | 218 passed |
-| Web tests | 212 passed |
+| Backend tests | 251 passed |
+| Web tests | 230 passed |
 | [Full evaluation on 25–26 December](https://github.com/priyansh1210/accio/blob/c61034f62b2fec20b9133e6a7ff325f9ee0118bb/web/evals/results.json) | 39 of 40 passed (97.5%). The grader recorded zero constraint violations. |
 | Follow-up prompts | In 4 cases, the runner had to say “Go with your first suggestion.” before Genie continued. |
 
@@ -261,3 +261,11 @@ I asked whether every requirement in the brief was done, and Claude checked the 
 Claude wrote 44 new test cases and ran the checks for this round. All 218 backend tests and 192 web tests passed, and the tests caught all 15 deliberate bugs. I reviewed these changes. Claude then ran all 40 evaluation cases again on this version. The grader passed 40 of 40 and recorded zero constraint violations. Claude and I both read all 40 replies. Claude pointed out that two of those passes looked wrong: for “a dessert under 150” and “jain food, gluten free”, Genie said it had found nothing and then listed dishes that match.
 
 **Replies that contradict themselves.** I asked Claude to fix these two cases. The code had taken “dessert”, “food” and “gluten free” for names of dishes. Claude corrected that and tried it with the real models. In that check, I noticed that Genie offered Pani Puri to someone who asked for a dessert, and Claude noticed that it called the dish within ₹150 although delivery took it to ₹166. Claude fixed both, made the grader stricter and wrote 20 new tests. By the stricter grader, the run scores 38 of 40. The 40 cases haven't been rerun since this fix.
+
+**Group orders.** I noticed that the README listed group orders as not built, and decided to add them. Claude proposed the rules and I agreed to them: friends join with a link, everyone keeps their own dishes, each dish is checked against the person who added it, and only the host can preview and order. We left out splitting the bill. Claude wrote the code and 38 new tests. While testing, Claude found that two requests at the same moment could block each other, and that a friend's own words about an allergy could reach the host's assistant. Both were fixed.
+
+**Voice.** I tried voice ordering, found it only OK and asked Claude to improve it. A second Claude agent worked on it at the same time. It found that the browser stopped listening at the first short pause, so a long wish was cut off. Worse, “yes … but make it two” was sent as “yes”, which would have placed the order. Genie now waits for two seconds of silence, and tapping the microphone leaves the words in the box to check. This came with 12 new tests.
+
+**Buttons.** I asked for separate buttons for the cart, group orders, diet and allergies, and the address, instead of a panel that is always open. Claude built them. It also made sure that saving an address in an old tab can't bring back an old allergy list, and fixed a layout bug where a long list of allergies pushed the buttons over each other.
+
+After these changes, all 251 backend tests and 230 web tests pass. I tested voice with a real microphone, a group order in two browser windows, and the new buttons myself on my computer. The 40 evaluation cases haven't been rerun since these changes.
