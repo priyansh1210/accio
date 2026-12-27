@@ -239,14 +239,14 @@ Claude ran the automated security tests. I also did four checks by hand on the l
 | --- | --- |
 | Backend tests | 251 passed |
 | Web tests | 230 passed |
-| [Full evaluation on 25–26 December](https://github.com/priyansh1210/accio/blob/c61034f62b2fec20b9133e6a7ff325f9ee0118bb/web/evals/results.json) | 39 of 40 passed (97.5%). The grader recorded zero constraint violations. |
+| [Full evaluation on 27 December](https://github.com/priyansh1210/accio/blob/b80e88fd74c9b14a023ac5e9e532f1f062569383/web/evals/results.json) | 40 of 40 passed the grader (100%), with zero constraint violations. I reviewed all 40 replies and count 38 as right: #13 and #30 contradicted themselves. Both are fixed. |
 | Follow-up prompts | In 4 cases, the runner had to say “Go with your first suggestion.” before Genie continued. |
 
-I ran all 40 cases on the same version of Genie over two days because of Groq's daily limit. The score reflects the run before the prawn curry fix.
+All 40 cases ran on the same version of Genie, in two parts because of Groq's daily limit. An [earlier run on 25–26 December](https://github.com/priyansh1210/accio/blob/c61034f62b2fec20b9133e6a7ff325f9ee0118bb/web/evals/results.json) scored 39 of 40. The prawn curry reply that failed there is fixed.
 
 ### Documentation
 
-Claude drafted the README and architecture notes. I reviewed both against the implementation and the saved results. I used ChatGPT to help summarise the latest commits and edit this log.
+Claude drafted the README and architecture notes. I reviewed both against the implementation and the saved results.
 
 ### Update on 27 December
 
