@@ -48,13 +48,13 @@ test('does not keep the user waiting for minutes', async () => {
   expect(sleep).not.toHaveBeenCalled()
 })
 
-test('waits again when a little was missing, but 30 seconds in all, also over several steps', async () => {
+test('waits again when a little was missing, but a minute in all, also over several steps', async () => {
   const sleep = vi.fn(async () => {})
-  const model = fallback(sleep, scripted(limited('12'), limited('3'), says('hi'), limited('10'), says('there'), limited('6')))
+  const model = fallback(sleep, scripted(limited('30'), limited('10'), says('hi'), limited('20'), says('there'), limited('1')))
   expect(await read(model)).toBe('hi')
   expect(await read(model)).toBe('there')
-  await expect(read(model)).rejects.toEqual(new Busy(6))
-  expect(sleep.mock.calls).toEqual([[12000, undefined], [3000, undefined], [10000, undefined]])
+  await expect(read(model)).rejects.toEqual(new Busy(1))
+  expect(sleep.mock.calls).toEqual([[30000, undefined], [10000, undefined], [20000, undefined]])
 })
 
 test('an error that waiting cannot fix is reported as it is', async () => {

@@ -1,13 +1,14 @@
 import type { CallToolResult } from '@ai-sdk/mcp'
 import type { LanguageModelV4 } from '@ai-sdk/provider'
 import {
-  convertToModelMessages, isStepCount, isToolUIPart, jsonSchema, streamText, tool,
+  asSchema, convertToModelMessages, getToolName, isStepCount, isToolUIPart, jsonSchema, streamText, tool,
   type StepResult, type ToolSet, type UIMessage,
 } from 'ai'
 import { brief, namedRestaurant, sellsDish, situation, wordsIn } from './brief'
 import { approvedConfirmation, textOf } from './consent'
 import { always } from './models'
 import type { Cart, ChatTurn, Offer, Restaurant, SearchResult } from './types'
+import { nothingToGoOn } from './vague'
 
 const MAX_STEPS = 8
 const MESSAGES_KEPT = 12
@@ -25,7 +26,12 @@ type Found = Map<string, string>
 
 /** The app shows these results to the user as they are, so the turn ends there and the model adds nothing. */
 const TALKING = ['ask_user', 'offer_dishes']
+const LOOKUPS = ['search_restaurants', 'get_menu']
 const ENDS_TURN = ['preview_order', 'place_order', ...TALKING]
+
+/** Genie adds this question to these tools. If nothing follows, code writes the preview, which saves a third of the calls to a model. */
+const ASKED_FOR_MORE = ['add_to_cart', 'update_cart_item']
+const MORE = { type: 'boolean', description: 'true only if this request needs another cart change after this one, such as a second dish or taking out the dish being swapped' } as const
 
 /**
  * Asking is a tool, so that every turn starts with a visible choice between asking and looking
@@ -84,9 +90,9 @@ ASK OR ACT
 HOW TO ORDER
 1. Find dishes with search_restaurants. Put limits the user states into the filters (max_total, max_eta_minutes, min_spice, max_spice, cuisine, veg_only). Leave query out unless the user names a dish, ingredient or restaurant: "something spicy under 300" is only min_spice 3 and max_total 300. Words like "spicy", "light", "lunch" or "best" never go in query. Spicy means min_spice 3, mild means max_spice 1. The budget in the profile is not a filter.
 2. If a search finds nothing, try once more with a shorter query or a cuisine. Never drop a limit the user stated without telling them.
-3. Choose the one dish that fits best, call add_to_cart with the quantity they asked for, then preview_order. Do not ask which one they want: the preview is your suggestion, it costs nothing and they can change it. After every change to the cart the turn ends with preview_order. The app shows the preview and asks for the yes, so do not repeat prices or ask for confirmation yourself.
-4. When the user changes something, change the cart (update_cart_item, add_to_cart, clear_cart) and call preview_order again. To swap a dish, add the new one from the same restaurant and set the old one to 0.
-- "My usual" or "the same again" is their usual, given below: call add_to_cart with its id, then preview_order. If they have none, ask.
+3. Choose the one dish that fits best and call add_to_cart with the quantity they asked for. Do not ask which one they want: the preview is your suggestion, it costs nothing and they can change it. After the last change (more_to_change false) the app shows the preview and asks for the yes, so do not repeat prices or ask for confirmation yourself.
+4. When the user changes something, change the cart (update_cart_item, add_to_cart, clear_cart). To swap a dish, add the new one from the same restaurant with more_to_change true, then set the old one to 0.
+- "My usual" or "the same again" is their usual, given below: call add_to_cart with its id. If they have none, ask.
 - You cannot place orders on your own. If the user agrees but nothing was ordered, call preview_order and they can say yes to it.
 
 SAFETY
@@ -120,6 +126,8 @@ export async function answer(options: {
   const withoutOrdering = Object.keys(tools).filter((name) => name !== 'place_order')
   const said = messages.filter((message) => message.role === 'user').map(textOf).join('\n').toLowerCase()
   const namesDiet = DIET.test(textOf(messages.at(-1)))
+  // Only the first message: after one question, "anything" is an answer.
+  const mustAsk = messages.length === 1 && nothingToGoOn(textOf(messages[0]), turn.cart.items.length === 0)
   const withoutTalking = withoutOrdering.filter((name) => !TALKING.includes(name))
 
   return streamText({
@@ -133,13 +141,14 @@ export async function answer(options: {
     prepareStep: ({ stepNumber, steps }) => {
       // The user said yes to a preview. There is nothing left to decide, so no model is asked.
       if (stepNumber === 0 && confirmationId) return { model: always('place_order'), activeTools: ['place_order'] }
+      if (mustAsk) return { activeTools: ['ask_user'], toolChoice: 'required' }
       const owed = owesPreview(steps)
       const searched = justSearched(steps)
       const mustUseTool = stepNumber === 0 || owed || searched
       const lastStep = stepNumber === MAX_STEPS - 1
       missing = notSold(steps, said)
-      // Still not done. Free to write now, a model could name dishes that do not exist, so code ends the turn.
-      if (lastStep && owed) return { model: always('preview_order'), activeTools: ['preview_order'] }
+      // Out of steps and still not done. Free to write now, a model could name dishes that do not exist, so code ends the turn.
+      if (owed && (lastStep || nothingFollows(steps))) return { model: always('preview_order'), activeTools: ['preview_order'] }
       if (lastStep && searched) return { model: always('offer_dishes', closest(steps, found, textOf(messages.at(-1)).trim(), missing)), activeTools: ['offer_dishes'] }
       const allowed = withoutOrdering.filter((name) => !(missing && ['add_to_cart', 'ask_user'].includes(name)) && !(name === 'ask_user' && namesDiet && stepNumber === 0))
       return { activeTools: owed ? withoutTalking : allowed, toolChoice: lastStep ? 'none' : mustUseTool ? 'required' : 'auto' }
@@ -171,6 +180,13 @@ function owesPreview(steps: StepResult<ToolSet>[]): boolean {
     if (part.type === 'tool-error' && part.toolName === 'preview_order') owed = false // it has to say why
   }
   return owed
+}
+
+/** The model said that its latest cart change was the last one. If any change was refused, it has to react to that first. */
+function nothingFollows(steps: StepResult<ToolSet>[]): boolean {
+  const { content = [] } = steps.at(-1) ?? {}
+  const last = content.findLast((part) => part.type === 'tool-result')
+  return !content.some((part) => part.type === 'tool-error') && (last?.input as { more_to_change?: boolean } | undefined)?.more_to_change === false
 }
 
 /** How many letters to change, add or drop to turn one word into the other (Levenshtein distance). */
@@ -217,7 +233,7 @@ function notSold(steps: StepResult<ToolSet>[], said: string): string | undefined
 /** Free to write after a search or a refused offer, the models list dishes, or invent some if nothing was found. */
 function justSearched(steps: StepResult<ToolSet>[]): boolean {
   const last = steps.at(-1)?.content.findLast((part) => part.type === 'tool-result' || part.type === 'tool-error')
-  return last !== undefined && ['search_restaurants', 'get_menu', 'offer_dishes'].includes(last.toolName)
+  return last !== undefined && [...LOOKUPS, 'offer_dishes'].includes(last.toolName)
 }
 
 /**
@@ -231,7 +247,9 @@ export function guarded(tools: ToolSet, confirmationId: string | undefined, foun
       name,
       {
         ...tool,
-        execute: async (input: unknown, options: Parameters<NonNullable<typeof tool.execute>>[1]) => {
+        ...(ASKED_FOR_MORE.includes(name) && { inputSchema: jsonSchema(() => withMore(tool)) }),
+        execute: async (asked: Record<string, unknown> | null, options: Parameters<NonNullable<typeof tool.execute>>[1]) => {
+          let { more_to_change: _, ...input } = asked ?? {} // models send null when there is nothing to say
           if (name === 'place_order') {
             if (!unusedId) throw new Refused('Not ordered: the user has not said yes to a preview.')
             input = { confirmation_id: unusedId }
@@ -250,6 +268,11 @@ export function guarded(tools: ToolSet, confirmationId: string | undefined, foun
   ) as ToolSet
 }
 
+async function withMore(tool: ToolSet[string]) {
+  const schema = await asSchema(tool.inputSchema).jsonSchema
+  return { ...schema, properties: { ...schema.properties, more_to_change: MORE }, required: [...(schema.required ?? []), 'more_to_change'] }
+}
+
 function remember(restaurant: Restaurant, found: Found) {
   if (!restaurant.is_open || restaurant.delivery_fee === null) return
   for (const { id, name, price, eta_minutes, blocked_reasons } of restaurant.dishes) {
@@ -262,17 +285,19 @@ function errorText(result: CallToolResult): string {
   return first?.text?.replace(/^Error executing tool \w+: /, '') ?? 'The tool failed.'
 }
 
-/** Recent messages only, no endless texts (the browser sends the history, so it can claim anything), and tool results only from the last two replies: old ones cost tokens and are out of date. */
+/** Recent messages only, no endless texts (the browser sends the history, so it can claim anything), and tool results only from the last two replies, with only the newest search or menu: old ones cost tokens and are out of date. */
 export function recent(messages: UIMessage[]): UIMessage[] {
   const kept = messages.slice(-MESSAGES_KEPT)
   const replies = kept.filter((message) => message.role === 'assistant').slice(-2)
+  const isLookup = (part: UIMessage['parts'][number]) => isToolUIPart(part) && LOOKUPS.includes(getToolName(part))
+  const newest = replies.flatMap((message) => message.parts).findLast(isLookup)
   let room = HISTORY_KEPT
   return kept
     .toReversed() // the newest messages get the room first
     .map((message) => ({
       ...message,
       parts: message.parts
-        .filter((part) => part.type === 'text' || (isToolUIPart(part) && replies.includes(message)))
+        .filter((part) => part.type === 'text' || (isToolUIPart(part) && replies.includes(message) && (part === newest || !isLookup(part))))
         .map((part) => (part.type === 'text' ? { ...part, text: part.text.slice(0, TEXT_KEPT) } : part))
         .filter((part) => (room -= JSON.stringify(part).length) >= 0),
     }))

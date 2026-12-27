@@ -41,7 +41,7 @@ export function ToolCall({ part, orders, onConfirm }: Props) {
 }
 
 function Arguments({ input }: { input: unknown }) {
-  const used = Object.entries(input ?? {}).filter(([name, value]) => !name.endsWith('_id') && value !== null && value !== '' && value !== false)
+  const used = Object.entries(input ?? {}).filter(([name, value]) => !name.endsWith('_id') && name !== 'more_to_change' && value !== null && value !== '' && value !== false)
   if (used.length === 0) return null
   return <span className="muted"> {used.map(([name, value]) => `${name.replaceAll('_', ' ')}: ${value}`).join(', ')}</span>
 }

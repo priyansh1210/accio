@@ -5,8 +5,11 @@ import { NO_MODEL } from './types'
 
 type Candidate = { model: LanguageModelV4; options?: GroqLanguageModelChatOptions }
 
-/** Longer than this in one answer, over all its steps, and we tell the user instead of keeping them waiting. */
-const MAX_WAIT_SECONDS = 30
+/**
+ * Longer than this in one answer, over all its steps, and we tell the user instead of keeping them waiting.
+ * Limits per minute are always over by then. Only a used up day is not.
+ */
+const MAX_WAIT_SECONDS = 60
 
 /** Every model is out of requests or tokens for now. */
 export class Busy extends Error {

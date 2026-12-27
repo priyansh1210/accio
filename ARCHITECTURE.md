@@ -95,6 +95,8 @@ A prompt is a request; a model can ignore it or be talked out of it. So the rule
 
 It asks one question only if there is nothing to go on: no dish, cuisine, taste, diet, meal or restaurant, or an "it" that refers to nothing. Otherwise it acts, because a preview costs the user nothing and is easy to change. Asking is itself a tool (`ask_user`), so each turn starts with a visible choice between asking and looking something up. That also stops the model from naming dishes that do not exist. If the message names a diet ("jain food"), the first step cannot be a question.
 
+The clearest cases do not depend on the model. If every word of the first message is empty of meaning ("something nice", "kuch accha khilao"), or only points at a dish while the cart is empty ("make it two"), code offers the model nothing but `ask_user` (`web/lib/vague.ts`). The model still writes the question, in the user's language. The rule used to be only in the prompt: "something nice" passed the evals, but on the live site Genie suggested food five times out of five. One word that code does not know, and the model decides. After one question, "anything" is an answer.
+
 Listing dishes instead of choosing one is a tool as well (`offer_dishes`), and the model has to give a reason: the user asked about dishes, what they want is unsafe for them, or nobody sells it. After a search the model must call a tool and cannot simply write text. An answer has at most eight steps; if the last one is reached, code ends it with a preview or with what the searches found.
 
 Two more rules came out of the evals:
@@ -106,7 +108,7 @@ Two more rules came out of the evals:
 
 `backend/app/safety.py` is the only place that decides whether a dish is safe. It runs when searching, when adding to the cart, in every preview and again when the order is placed, so an allergy added in between still stops the order. Allergies are matched as people type them ("peanuts", "prawns", "milk"). If the dataset does not record one, for example sesame, every preview says that it could not be checked. "Seafood" blocks shellfish and warns about fish.
 
-Six restaurant descriptions in the dataset contain prompt injections. Descriptions are stored but never sent to any client or model, so there is nothing to ignore.
+Eight restaurant descriptions in the dataset contain prompt injections. Descriptions are stored but never sent to any client or model, so there is nothing to ignore.
 
 ### The order simulator
 
@@ -115,6 +117,12 @@ An order's status is worked out from the clock: the time since it was placed com
 ### Models
 
 Genie uses free Groq models. Each allows only 100 requests a day and 8,000 tokens a minute, so there are three in a row: `gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`. If one is limited, fails or answers with nothing, the next one takes over before the user sees anything. Tool results are shortened before they go to the model, because the raw JSON of a single search is about 2,700 tokens.
+
+One message needs two to four calls of about 2,400 tokens, so someone who types fast could use up all three models within a minute. Three things keep that from happening:
+
+- **Code writes the preview.** Genie adds one question to the cart tools, `more_to_change`. If the model says no, code calls `preview_order` itself, which saves one call in every order. If a change was refused, the model gets to react first.
+- **Only the newest search or menu of the chat so far is sent again.** Older ones are out of date and cost about 850 tokens each, in every call.
+- **Genie waits up to a minute** for a model to be free again, because a limit per minute is over by then. Only a used up day ends in a message that says so.
 
 ## Trade-offs
 

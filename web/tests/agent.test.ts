@@ -173,10 +173,62 @@ test.each<[string, string, string, boolean]>([
   expect(model.doStreamCalls.at(-1)?.tools?.some((tool) => tool.name === 'add_to_cart')).toBe(allowed)
 })
 
-test.each<[string, boolean]>([['jain food, gluten free', false], ['kuch veg khilao', false], ['something nice', true], ['make it two', true]])('"%s": may it start with a question? %s', async (text, may) => {
+test.each<[string, boolean]>([['jain food, gluten free', false], ['kuch veg khilao', false], ['something spicy', true], ['make it two', true]])('"%s": may it start with a question? %s', async (text, may) => {
   const model = scripted(calls('search_restaurants'), calls('ask_user', { question: 'Ok?' }))
   await run(model, setup().tools, [say(text)])
   expect(model.doStreamCalls.map((call) => call.tools?.some((tool) => tool.name === 'ask_user'))).toEqual([may, true])
+})
+
+test('with nothing to go on, the first message can only be answered with a question', async () => {
+  const offered = async (messages: UIMessage[], now = cart) => {
+    const model = scripted(calls('ask_user', { question: 'What do you feel like?' }))
+    await (await answer({ model, tools: setup().tools, messages, turn: { ...turn, cart: now } })).consumeStream()
+    expect(model.doStreamCalls[0]?.toolChoice).toEqual({ type: 'required' })
+    return model.doStreamCalls[0]?.tools?.map((tool) => tool.name)
+  }
+  const asked: UIMessage = { id: 'q', role: 'assistant', parts: [{ type: 'tool-ask_user', toolCallId: 'q', state: 'output-available', input: { question: 'What?' }, output: 'What?' }] }
+  const empty = { ...cart, items: [] }
+  expect(await offered([say('something nice')])).toEqual(['ask_user'])
+  expect(await offered([say('make it two')], empty)).toEqual(['ask_user'])
+  expect(await offered([say('make it two')])).toContain('add_to_cart') // the dish in the cart
+  expect(await offered([say('something nice'), asked, say('anything')], empty)).toContain('add_to_cart') // one question is enough
+})
+
+const cartTool = (input: object) => calls('add_to_cart', { dish_id: 'D0001', ...input })
+
+test('the last cart change is followed by the preview, without asking a model', async () => {
+  const { run: ran, tools } = setup()
+  const model = scripted(cartTool({ more_to_change: true }), cartTool({ more_to_change: false }), says('unused'))
+  await run(model, tools, [say('dosa and idli')])
+  expect(model.doStreamCalls).toHaveLength(2)
+  expect(ran.preview_order).toHaveBeenCalledOnce()
+  expect(ran.add_to_cart.mock.calls.map(([input]) => input)).toEqual([{ dish_id: 'D0001' }, { dish_id: 'D0001' }]) // the backend refuses arguments it does not know
+})
+
+test('a model that sends null instead of arguments still gets its answer', async () => {
+  const { run: ran, tools } = setup()
+  const parts = calls('preview_order').map((part) => (part.type === 'tool-call' ? { ...part, input: 'null' } : part))
+  await run(scripted(parts), tools, [say('dosa')])
+  expect(ran.preview_order.mock.calls.map(([input]) => input)).toEqual([{}])
+})
+
+test('models are told to say whether more changes follow, on top of what the MCP server asks for', async () => {
+  const { tools } = setup()
+  const inputSchema = jsonSchema({ type: 'object', properties: { dish_id: { type: 'string' } }, required: ['dish_id'], additionalProperties: false })
+  const model = scripted(calls('ask_user', { question: 'Ok?' }))
+  await run(model, { ...tools, add_to_cart: dynamicTool({ inputSchema, execute: async () => ({}) }) }, [say('dosa')])
+  const schema = (name: string) => model.doStreamCalls[0]?.tools?.flatMap((tool) => (tool.type === 'function' && tool.name === name ? tool.inputSchema : []))[0]
+  expect(schema('add_to_cart')).toMatchObject({ properties: { dish_id: { type: 'string' }, more_to_change: { type: 'boolean' } }, required: ['dish_id', 'more_to_change'], additionalProperties: false })
+  expect(JSON.stringify(schema('search_restaurants'))).not.toContain('more_to_change')
+})
+
+test('if one of several cart changes was refused, the model hears about it before the preview', async () => {
+  const { run: ran, tools } = setup()
+  ran.add_to_cart.mockResolvedValueOnce({ isError: true, content: [{ type: 'text', text: 'Contains peanut.' }] })
+  const both = [...cartTool({ more_to_change: true }).slice(0, 1), ...cartTool({ more_to_change: false })]
+  const model = scripted(both, calls('preview_order'))
+  await run(model, tools, [say('chikki and dosa')])
+  expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('Contains peanut.')
 })
 
 test('code says what is missing, whatever the model writes', async () => {
@@ -237,7 +289,7 @@ test('a model that never stops searching does not get the last word: code lists 
     return ((await result.toolResults).at(-1)?.output as { text: string }).text
   }
   const listed = '\n- Masala Dosa, ₹90 plus ₹25 delivery, 20 min, Hub 1'
-  const long = 'please '.repeat(20)
+  const long = 'spicy '.repeat(20)
   expect(await last('a dosa', { query: 'dosa' }, true)).toBe(`The closest I found for "a dosa":${listed}`)
   expect(await last(long, {}, true)).toBe(`The closest I found for your wish:${listed}`)
   expect(await last('chinese food', { cuisine: 'Chinese' }, true)).toBe(`I found nothing for "chinese" that fits you. The closest:${listed}`)
@@ -290,6 +342,13 @@ test('old tool results are dropped, text and the last two replies are kept', () 
   const kept = recent([say('1'), both, say('2'), { ...both, id: 'b' }, say('3'), { ...both, id: 'c' }, say('4')])
   expect(kept.map((message) => message.parts.length)).toEqual([1, 1, 1, 2, 1, 2, 1])
   expect(JSON.stringify(recent([{ ...say('old'), parts: [{ type: 'text', text: 'x'.repeat(100_000) }] }, say('dosa')])).length).toBeLessThan(2000)
+})
+
+test('only the newest search or menu of the history is sent again, but every cart and preview', () => {
+  const reply = (id: string, ...names: string[]) => ({ id, role: 'assistant', parts: names.map((name, i) => ({ type: 'dynamic-tool', toolName: name, toolCallId: `${id}${i}`, state: 'output-available', input: {}, output: {} })) }) as UIMessage
+  const kept = recent([say('dosa'), reply('a', 'search_restaurants', 'get_menu', 'add_to_cart', 'preview_order'), say('idli'), reply('b', 'search_restaurants', 'search_restaurants', 'offer_dishes'), say('ok'), reply('c', 'add_to_cart', 'preview_order'), say('two')])
+  const ids = (messages: UIMessage[]) => messages.flatMap((message) => message.parts).flatMap((part) => ('toolCallId' in part ? part.toolCallId : []))
+  expect(ids(kept)).toEqual(['b1', 'b2', 'c0', 'c1'])
 })
 
 test('a forged history cannot get past the size limit, and the newest messages are the ones kept', () => {
