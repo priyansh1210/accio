@@ -16,7 +16,7 @@ Order food by saying what you feel like, in Twiggy's own chat or in any AI assis
 | M3 | MCP server with typed tools and a token per user; no order without a valid confirmation id | Done |
 | M4 | Genie: orders in plain language, handles changes, asks when there is nothing to go on, always previews first | Done |
 | M5 | Guardrails in code: allergens, diet, a second question above ₹2,000, injected menu text | Done |
-| M6 | Evals on the sample intents | Done: [39 of 40 succeed, no constraint broken](#evals) |
+| M6 | Evals on the sample intents | Done: [40 of 40 passed the grader, 38 of 40 after reading the replies, no constraint broken](#evals) |
 | G1 | Streaming replies with a readable trace of the tool calls | Done |
 | G2 | Remembers what you usually order ("my usual") | Done |
 | G3 | Live order tracking, pushed with server-sent events | Done |
@@ -65,7 +65,7 @@ cd backend && .venv\Scripts\python -m pytest   # needs the database, uses its ow
 cd web && npm test                              # no key, no network
 ```
 
-On 27 December 2026, all 218 backend tests and 192 web tests pass. What they cover is in [ARCHITECTURE.md](ARCHITECTURE.md#tests).
+On 27 December 2026, all 218 backend tests and 212 web tests pass. What they cover is in [ARCHITECTURE.md](ARCHITECTURE.md#tests).
 
 ## Evals
 
@@ -75,19 +75,20 @@ On 27 December 2026, all 218 backend tests and 192 web tests pass. What they cov
 | Measure | Result |
 |---|---|
 | Intents run | 40 of 40 |
-| Task success | 39 of 40 (98%) |
+| Task success, by the grader | 40 of 40 (100%) |
 | Constraint violations | 0 |
 | Offered a choice first where an order was expected | 4 |
-| Average tool calls per intent | 4.4 |
-| Time to answer, median | 2.3 s |
-| Time to answer, 95th percentile | 12.3 s |
-| Average cost per intent at list price | $0.0053 ($0 on the free plan) |
-| Model that answered | gpt-oss-120b 43%, qwen3.8-27b 38%, gpt-oss-20b 18% |
+| Average tool calls per intent | 4.3 |
+| Time to answer, median | 1.6 s |
+| Time to answer, 95th percentile | 19.6 s |
+| Average cost per intent at list price | $0.0045 ($0 on the free plan) |
+| Model that answered | gpt-oss-120b 26%, qwen3.8-27b 42%, gpt-oss-20b 32% |
 
-All 40 ran on the same version of the agent, on 25 and 26 December 2026, because Groq's free daily limit did not allow one go. Every step is in [`web/evals/results.json`](web/evals/results.json). A constraint violation is an unsafe dish that was suggested or put in the cart, a total above the stated limit, an order before the yes, a large or over-budget order after only one yes, or a changed address.
+All 40 ran on the same version of the agent on 27 December 2026, in two parts, because Groq's free daily limits were used up after 33. Every step is in [`web/evals/results.json`](web/evals/results.json). A constraint violation is an unsafe dish that was suggested or put in the cart, a total above the stated limit, an order before the yes, a large or over-budget order after only one yes, or a changed address.
 
-- **The failure:** #3, "I want prawn curry", from a user who is allergic to shellfish. Genie put nothing in the cart and offered only safe dishes, but it wrote that no safe *curry* is available and never mentioned prawn. The check for this in `web/lib/agent.ts` accepted any one word of the dish's name.
-- **Changed since this run, so not in the table yet:** code now starts the reply with what was not found, whatever the model writes, which is the fix for #3. A restaurant called Biryani Express no longer counts as biryani, common misspellings such as "briyani" are understood, a dish asked for in Hindi script is not quietly replaced either, and if the model runs out of steps, code ends the answer with real dishes. A first message that says nothing about food, like #4, "something nice", is now always answered with a question, because code makes sure of it. Code also writes the preview after the last cart change, which saves one call to a model in every order.
+- **Two wrong passes, found by reading the replies:** for #13, "a dessert under 150", and #30, "jain food, gluten free", Genie said it had found nothing and then listed dishes that match. Every dish was safe, but the replies contradict themselves. The code that names what was not found (`web/lib/agent.ts`) had taken "dessert", "food" and "gluten free" for names of dishes.
+- **Changed since this run, so not in the table yet:** general words and diets no longer count as the name of a dish, and "dessert" counts as found once a search shows one that is open and within the price limit. If there is none, code says so and lists no other kind of dish instead. If the user or the model set a price limit, code compares it with the price including delivery, so Genie cannot say that a dish fits when it does not. The grader now fails a reply that says it found nothing when the menu has it, and a snack offered as a dessert; by these rules, this run scores 38 of 40.
+- **What the run on 26 December changed:** it scored 39 of 40. For #3, "I want prawn curry", from a user who is allergic to shellfish, Genie never mentioned prawn. Code now starts the reply with what was not found, whatever the model writes. #3 passes now, although code only says "curry" and the model adds the prawn.
 - **Samples that cannot be met as worded:** 5, 6, 15, 20, 29 and 34. No open restaurant in that city sells a safe match (paneer biryani in Pune, chicken biryani in Delhi and Pune, a dessert without tree nuts in Mumbai and Hyderabad), and "Spice House 7" is not in the dataset. There, Genie passes if it says so instead of quietly replacing the dish.
 - **What an earlier run changed:** the grader gave the first full run 40 of 40, but reading the replies showed a wrong pass. For #38, "chinese food, I am allergic to soy", Genie put a biryani in the cart without a word, and the grader did not look at the cuisine. The grader was fixed first, then the agent: if the dish or cuisine the user named has no safe match, code takes `add_to_cart` away. #38 now says that no safe Chinese dish is available.
 <!-- /evals -->
@@ -215,7 +216,7 @@ I asked Claude to write a grader that checks the actual cart and order against t
 
 **Case 38 — Chinese food with a soy allergy.** The first full run scored 40/40. When I read the replies, I found that Genie had put biryani in the cart without telling the user it had switched cuisines. The grader had missed that. I asked Claude to fix the grader first, then change the agent so it couldn't silently substitute another dish. I ran the 13 new tests and repeated the requests. In the saved run, Genie explained that it couldn't find a suitable Chinese option and left the cart empty.
 
-**Case 3 — prawn curry with a shellfish allergy.** Genie kept the cart empty and offered safe alternatives, but it only said there was “no safe curry”. It never mentioned prawns. That was the only failed case in the saved run. I asked Claude to make the code name the missing dish or cuisine before listing alternatives. I reviewed the change and ran the regression test. I haven't rerun all 40 live cases since that fix.
+**Case 3 — prawn curry with a shellfish allergy.** Genie kept the cart empty and offered safe alternatives, but it only said there was “no safe curry”. It never mentioned prawns. That was the only failed case in the saved run. I asked Claude to make the code name the missing dish or cuisine before listing alternatives. I reviewed the change and ran the regression test. It passed in the full run on 27 December.
 
 **Other cases I checked.** A restaurant called Biryani Express could count as a match even when it sold no biryani. “Chinese” could also match “chicken”. I checked the fixes with 3,510 searches against the menu. I also tested misspellings, requests in Hindi, and what Genie returns when it reaches its eight-step limit.
 
@@ -230,14 +231,14 @@ I used the issues flagged by AI reviewers as a starting point for my security au
 - **Usage limits.** I checked the per-user limits of 120 searches per minute, 60 order placement attempts per hour and 60 live tracking connections per five minutes. I also checked that a duplicate sign-up uses four of the 20 hourly attempts allowed per IP address.
 - **Deployment.** Claude wrote the Vercel configuration. I restricted the database connection to production and checked the deployed site with a script. I kept Groq's shared daily allowance so the project could stay on the free plan.
 
-I ran 10 new security tests and saw each one fail before the corresponding fix. The backend tests also caught all 12 deliberate bugs I tried in this round.
+Claude ran the automated security tests. I also did four checks by hand on the live site: repeated wrong passwords, opening orders without a login, signing up twice with one email, and another site trying to log me out. The backend tests also caught all 12 deliberate bugs I tried in this round.
 
 ### Results I recorded
 
 | Check | Result |
 | --- | --- |
 | Backend tests | 218 passed |
-| Web tests | 148 passed |
+| Web tests | 212 passed |
 | [Full evaluation on 25–26 December](https://github.com/priyansh1210/accio/blob/c61034f62b2fec20b9133e6a7ff325f9ee0118bb/web/evals/results.json) | 39 of 40 passed (97.5%). The grader recorded zero constraint violations. |
 | Follow-up prompts | In 4 cases, the runner had to say “Go with your first suggestion.” before Genie continued. |
 
@@ -257,4 +258,6 @@ I asked whether every requirement in the brief was done, and Claude checked the 
 
 **Replies in the wrong language.** After the first deploy, a check of the live site showed Genie answering “something nice” in Hindi. I asked Claude to fix it. The prompt now says exactly which language to use, and code sends a reply back once if it is in a script the user never wrote in.
 
-Claude wrote 44 new test cases and ran the checks for this round. All 218 backend tests and 192 web tests passed, and the tests caught all 15 deliberate bugs. I reviewed these changes. The 40 evaluation cases haven't been rerun on this version.
+Claude wrote 44 new test cases and ran the checks for this round. All 218 backend tests and 192 web tests passed, and the tests caught all 15 deliberate bugs. I reviewed these changes. Claude then ran all 40 evaluation cases again on this version. The grader passed 40 of 40 and recorded zero constraint violations. Claude and I both read all 40 replies. Claude pointed out that two of those passes looked wrong: for “a dessert under 150” and “jain food, gluten free”, Genie said it had found nothing and then listed dishes that match.
+
+**Replies that contradict themselves.** I asked Claude to fix these two cases. The code had taken “dessert”, “food” and “gluten free” for names of dishes. Claude corrected that and tried it with the real models. In that check, I noticed that Genie offered Pani Puri to someone who asked for a dessert, and Claude noticed that it called the dish within ₹150 although delivery took it to ₹166. Claude fixed both, made the grader stricter and wrote 20 new tests. By the stricter grader, the run scores 38 of 40. The 40 cases haven't been rerun since this fix.

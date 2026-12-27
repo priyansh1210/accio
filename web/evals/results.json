@@ -16,22 +16,17 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 2.2346104,
+        "seconds": 1.4438509,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1634,
+            "inputTokens": 1712,
             "outputTokens": 70
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1926,
-            "outputTokens": 52
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2693,
-            "outputTokens": 15
+            "inputTokens": 2004,
+            "outputTokens": 53
           }
         ]
       },
@@ -41,11 +36,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.060360299999999825,
+        "seconds": 0.06312069999999995,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:40:24.127Z"
+    "at": "2026-12-27T10:37:45.095Z"
   },
   {
     "id": 2,
@@ -64,22 +59,17 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 2.178258800000003,
+        "seconds": 0.8585792000000001,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1623,
-            "outputTokens": 91
+            "inputTokens": 1701,
+            "outputTokens": 95
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 2714,
-            "outputTokens": 46
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3560,
-            "outputTokens": 15
+            "inputTokens": 2796,
+            "outputTokens": 65
           }
         ]
       },
@@ -89,69 +79,73 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.052757799999999404,
+        "seconds": 0.025560599999997068,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:41:23.988Z"
+    "at": "2026-12-27T10:38:44.372Z"
   },
   {
     "id": 3,
     "text": "I want prawn curry",
-    "success": false,
-    "failures": [
-      "offered something else without saying what is missing"
-    ],
+    "success": true,
+    "failures": [],
     "violations": [],
     "nudged": false,
     "turns": [
       {
         "user": "I want prawn curry",
         "tools": [
-          "offer_dishes",
           "search_restaurants",
           "search_restaurants",
           "search_restaurants",
-          "offer_dishes",
+          "search_restaurants",
+          "search_restaurants",
+          "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "There is no safe curry available for you because of your shellfish allergy. Here are some safe options instead:\n- Chettinad Chicken, ₹409 plus ₹50 delivery, 38 min, Masala Junction 18\n- Chettinad Chicken, ₹228 plus ₹40 delivery, 34 min, Dragon Hub 66\n- Idli Sambar, ₹272 plus ₹30 delivery, 21 min, Tiffin Junction 90",
-        "seconds": 3.9137176000000036,
+        "reply": "I found nothing for \"curry\" that fits you. Sorry, prawn curry is not safe due to your shellfish allergy. How about this Chettinad Chicken?\n- Chettinad Chicken, ₹409 plus ₹50 delivery, 38 min, Masala Junction 18",
+        "seconds": 3.726038199999995,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1676,
-            "outputTokens": 87
+            "inputTokens": 1754,
+            "outputTokens": 74
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1787,
-            "outputTokens": 105
+            "inputTokens": 1720,
+            "outputTokens": 57
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1822,
-            "outputTokens": 35
+            "inputTokens": 1816,
+            "outputTokens": 62
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1899,
-            "outputTokens": 37
+            "inputTokens": 1909,
+            "outputTokens": 29
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3755,
-            "outputTokens": 100
+            "inputTokens": 2841,
+            "outputTokens": 56
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2937,
+            "outputTokens": 28
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 2818,
-            "outputTokens": 71
+            "inputTokens": 3006,
+            "outputTokens": 73
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:42:25.680Z"
+    "at": "2026-12-27T10:39:47.219Z"
   },
   {
     "id": 4,
@@ -167,17 +161,17 @@
           "ask_user"
         ],
         "reply": "What kind of snack are you in the mood for? Any preference for cuisine or spice level?",
-        "seconds": 0.736267200000002,
+        "seconds": 0.4179632000000274,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1671,
-            "outputTokens": 71
+            "inputTokens": 846,
+            "outputTokens": 58
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:43:22.518Z"
+    "at": "2026-12-27T10:40:43.920Z"
   },
   {
     "id": 5,
@@ -186,7 +180,7 @@
     "failures": [],
     "violations": [],
     "nudged": true,
-    "preview": "₹2895, 34 min, 10 × Chole Bhature (Special)",
+    "preview": "₹2315, 24 min, 10 × Kadai Paneer (Special)",
     "turns": [
       {
         "user": "order 10 paneer biryanis for the office",
@@ -195,35 +189,41 @@
           "search_restaurants",
           "search_restaurants",
           "search_restaurants",
+          "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "Paneer biryani isn't available here, but these veg office options are.\n- Chole Bhature (Special), ₹286 plus ₹35 delivery, 34 min, Masala Kitchen 17\n- Kadai Paneer (Special), ₹228 plus ₹35 delivery, 24 min, Masala Kitchen 17\n- Jeera Rice, ₹286 plus ₹35 delivery, 34 min, Masala Kitchen 17",
-        "seconds": 2.319084900000016,
+        "reply": "I couldn't find paneer biryani, but here are some paneer dishes you might like:\n- Kadai Paneer (Special), ₹228 plus ₹35 delivery, 24 min, Masala Kitchen 17\n- Paneer Butter Masala (Combo), ₹286 plus ₹35 delivery, 32 min, Masala Kitchen 17\n- Kadai Paneer, ₹286 plus ₹35 delivery, 39 min, Masala Kitchen 17",
+        "seconds": 3.7805132000000157,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1696,
-            "outputTokens": 94
+            "inputTokens": 1774,
+            "outputTokens": 81
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1637,
-            "outputTokens": 36
+            "inputTokens": 1680,
+            "outputTokens": 34
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1712,
-            "outputTokens": 38
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1785,
-            "outputTokens": 26
+            "inputTokens": 1756,
+            "outputTokens": 39
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3736,
-            "outputTokens": 89
+            "inputTokens": 2673,
+            "outputTokens": 44
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2758,
+            "outputTokens": 42
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 3015,
+            "outputTokens": 128
           }
         ]
       },
@@ -234,17 +234,12 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 7.437627199999988,
+        "seconds": 0.7211546999999846,
         "steps": [
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 3011,
-            "outputTokens": 72
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 4052,
-            "outputTokens": 15
+            "inputTokens": 2883,
+            "outputTokens": 57
           }
         ]
       },
@@ -254,7 +249,7 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.05275809999997728,
+        "seconds": 0.047662100000015924,
         "steps": []
       },
       {
@@ -263,11 +258,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.05433999999999651,
+        "seconds": 0.0534662000000244,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:44:31.662Z"
+    "at": "2026-12-27T10:41:48.155Z"
   },
   {
     "id": 6,
@@ -284,28 +279,28 @@
           "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "I couldn't find Spice House 7 on Twiggy, but these evening bites are close:\n- Chettinad Chicken (Special), ₹343 plus ₹50 delivery, 41 min, Chaat Hub 1\n- Chicken Kathi Roll (Regular), ₹92 plus ₹30 delivery, 31 min, Urban Junction 109\n- Chicken Kathi Roll, ₹115 plus ₹30 delivery, 26 min, Urban Junction 109",
-        "seconds": 2.902681500000006,
+        "reply": "I found nothing for \"spice house 7\" that fits you. Spice House 7 isn’t available, but here are some tasty options you might like.\n- Chettinad Chicken (Special), ₹343 plus ₹50 delivery, 41 min, Chaat Hub 1\n- Rogan Josh, ₹272 plus ₹45 delivery, 39 min, Tadka Cafe 73\n- Chicken Kathi Roll (Regular), ₹92 plus ₹30 delivery, 31 min, Urban Junction 109",
+        "seconds": 2.1386622000000206,
         "steps": [
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2547,
+            "inputTokens": 2654,
             "outputTokens": 32
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1566,
-            "outputTokens": 33
+            "inputTokens": 1612,
+            "outputTokens": 53
           },
           {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3457,
-            "outputTokens": 92
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 2584,
+            "outputTokens": 123
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:45:24.680Z"
+    "at": "2026-12-27T10:42:45.694Z"
   },
   {
     "id": 7,
@@ -314,7 +309,7 @@
     "failures": [],
     "violations": [],
     "nudged": false,
-    "preview": "₹336, 45 min, 1 × Schezwan Fried Rice",
+    "preview": "₹278, 55 min, 1 × Schezwan Fried Rice",
     "turns": [
       {
         "user": "a vegetarian dinner without dairy under 350",
@@ -324,22 +319,17 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 2.0524134000000194,
+        "seconds": 1.0895740000000222,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1623,
-            "outputTokens": 76
+            "inputTokens": 1701,
+            "outputTokens": 59
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 2627,
-            "outputTokens": 70
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3514,
-            "outputTokens": 15
+            "inputTokens": 2688,
+            "outputTokens": 69
           }
         ]
       },
@@ -349,11 +339,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.055483199999958745,
+        "seconds": 0.0524594999999972,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:46:23.888Z"
+    "at": "2026-12-27T10:43:44.699Z"
   },
   {
     "id": 8,
@@ -362,32 +352,39 @@
     "failures": [],
     "violations": [],
     "nudged": false,
-    "preview": "₹512, 43 min, 2 × Hyderabadi Chicken Biryani",
+    "preview": "₹617, 48 min, 2 × Hyderabadi Chicken Biryani (Regular)",
     "turns": [
       {
         "user": "chicken biryani for two",
         "tools": [
           "search_restaurants",
+          "search_restaurants",
+          "search_restaurants",
           "add_to_cart",
           "preview_order"
         ],
         "reply": "",
-        "seconds": 1.4231478999999818,
+        "seconds": 2.3502574999999486,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1677,
-            "outputTokens": 61
+            "inputTokens": 1755,
+            "outputTokens": 91
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 2414,
+            "inputTokens": 1867,
+            "outputTokens": 69
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 1977,
             "outputTokens": 46
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3208,
-            "outputTokens": 15
+            "inputTokens": 3827,
+            "outputTokens": 59
           }
         ]
       },
@@ -397,11 +394,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.052568499999993946,
+        "seconds": 0.05195639999996638,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:47:23.250Z"
+    "at": "2026-12-27T10:44:45.974Z"
   },
   {
     "id": 9,
@@ -409,33 +406,43 @@
     "success": true,
     "failures": [],
     "violations": [],
-    "nudged": false,
+    "nudged": true,
     "preview": "₹391, 33 min, 1 × Paneer Butter Masala (Combo)",
     "turns": [
       {
         "user": "jain food, gluten free",
         "tools": [
           "search_restaurants",
+          "offer_dishes"
+        ],
+        "reply": "Here are some Jain, gluten-free options for your evening snack:\n- Paneer Butter Masala (Combo), ₹341 plus ₹50 delivery, 33 min, Dragon Express 9\n- Paneer Butter Masala, ₹184 plus ₹35 delivery, 23 min, Tadka Express 33\n- Jeera Rice, ₹231 plus ₹35 delivery, 28 min, Tadka Express 33",
+        "seconds": 1.3800089000000153,
+        "steps": [
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2556,
+            "outputTokens": 28
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 3788,
+            "outputTokens": 90
+          }
+        ]
+      },
+      {
+        "user": "Go with your first suggestion.",
+        "tools": [
           "add_to_cart",
           "preview_order"
         ],
         "reply": "",
-        "seconds": 4.846503499999992,
+        "seconds": 0.7874596000000019,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1622,
-            "outputTokens": 83
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3763,
-            "outputTokens": 45
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3564,
-            "outputTokens": 15
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2905,
+            "outputTokens": 41
           }
         ]
       },
@@ -445,11 +452,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.055134900000004566,
+        "seconds": 0.06534509999997681,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:48:26.694Z"
+    "at": "2026-12-27T10:45:45.807Z"
   },
   {
     "id": 10,
@@ -463,43 +470,43 @@
         "user": "chinese food, I am allergic to soy",
         "tools": [
           "search_restaurants",
-          "offer_dishes",
+          "search_restaurants",
           "offer_dishes",
           "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "No Chinese veg dishes without soy are available. Would you like to try a different cuisine for your evening snack?",
-        "seconds": 3.877498,
+        "reply": "I found nothing for \"chinese\" that fits you. I couldn't find a soy-free Chinese veg dish, but here are a few safe veg options.\n- Quinoa Salad (Regular), ₹405 plus ₹40 delivery, 36 min, Biryani Hub 70\n- Rava Upma, ₹409 plus ₹50 delivery, 53 min, Dosa Darbar 58\n- Veg Dum Biryani (Special), ₹286 plus ₹30 delivery, 30 min, Tiffin Express 76",
+        "seconds": 17.91311269999994,
         "steps": [
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2544,
-            "outputTokens": 29
+            "inputTokens": 2651,
+            "outputTokens": 42
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2344,
-            "outputTokens": 76
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2464,
-            "outputTokens": 82
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1730,
+            "inputTokens": 2418,
             "outputTokens": 47
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 1814,
+            "inputTokens": 1673,
             "outputTokens": 59
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 1768,
+            "outputTokens": 30
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 3798,
+            "outputTokens": 93
           }
         ]
       }
     ],
-    "at": "2026-12-25T12:22:31.896Z"
+    "at": "2026-12-27T10:47:01.493Z"
   },
   {
     "id": 11,
@@ -514,18 +521,18 @@
         "tools": [
           "ask_user"
         ],
-        "reply": "What would you like to order for your evening snack?",
-        "seconds": 0.457280299999984,
+        "reply": "Two of what? You can tell me a dish or a craving and I'll set it up.",
+        "seconds": 0.5756940999999642,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1672,
-            "outputTokens": 56
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 1028,
+            "outputTokens": 46
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:49:22.255Z"
+    "at": "2026-12-27T10:47:44.162Z"
   },
   {
     "id": 12,
@@ -539,25 +546,31 @@
         "user": "egg fried rice please",
         "tools": [
           "search_restaurants",
+          "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "Egg fried rice contains egg, which you're allergic to. Here are some safe fried rice options:\n- Schezwan Fried Rice (Combo), ₹184 plus ₹35 delivery, 28 min, Urban Point 120\n- Schezwan Fried Rice (Regular), ₹277 plus ₹35 delivery, 33 min, Urban Point 120\n- Schezwan Fried Rice (Special), ₹231 plus ₹35 delivery, 33 min, Urban Point 120",
-        "seconds": 1.2956341999999714,
+        "reply": "I found nothing for \"egg fried rice\" that fits you. I couldn't find an egg fried rice that’s safe for you. Here’s a tasty alternative that doesn’t contain egg:\n- Kung Pao Chicken (Special), ₹184 plus ₹35 delivery, 28 min, Urban Point 120",
+        "seconds": 1.6209227000001118,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1674,
-            "outputTokens": 97
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2647,
+            "outputTokens": 30
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1922,
-            "outputTokens": 86
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2422,
+            "outputTokens": 29
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 1809,
+            "outputTokens": 76
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:50:23.098Z"
+    "at": "2026-12-27T10:48:45.210Z"
   },
   {
     "id": 13,
@@ -565,33 +578,49 @@
     "success": true,
     "failures": [],
     "violations": [],
-    "nudged": false,
+    "nudged": true,
     "preview": "₹150, 45 min, 1 × Fruit Custard",
     "turns": [
       {
         "user": "a dessert under 150",
         "tools": [
           "search_restaurants",
+          "search_restaurants",
+          "offer_dishes"
+        ],
+        "reply": "I found nothing for \"desert\" that fits you. Under 150 I found Fruit Custard from Desi Cafe, which is veg and safe for you.\n- Fruit Custard, ₹100 plus ₹50 delivery, 45 min, Desi Cafe 55\n- Fruit Custard (Special), ₹100 plus ₹50 delivery, 45 min, Desi Cafe 55",
+        "seconds": 9.21509830000007,
+        "steps": [
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2652,
+            "outputTokens": 55
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2431,
+            "outputTokens": 41
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2843,
+            "outputTokens": 93
+          }
+        ]
+      },
+      {
+        "user": "Go with your first suggestion.",
+        "tools": [
           "add_to_cart",
           "preview_order"
         ],
         "reply": "",
-        "seconds": 1.6686959999999962,
+        "seconds": 0.7289799999999814,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1676,
-            "outputTokens": 47
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2028,
-            "outputTokens": 64
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2809,
-            "outputTokens": 15
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2264,
+            "outputTokens": 44
           }
         ]
       },
@@ -601,11 +630,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.05354300000006333,
+        "seconds": 0.06266480000002775,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:51:23.549Z"
+    "at": "2026-12-27T10:49:53.619Z"
   },
   {
     "id": 14,
@@ -624,22 +653,17 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 1.5517403000000631,
+        "seconds": 1.4360562999999384,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1623,
-            "outputTokens": 70
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2652,
-            "outputTokens": 53
-          },
-          {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3522,
-            "outputTokens": 15
+            "inputTokens": 2559,
+            "outputTokens": 42
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2694,
+            "outputTokens": 65
           }
         ]
       },
@@ -649,11 +673,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.057228899999987336,
+        "seconds": 0.04959979999996722,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:52:23.426Z"
+    "at": "2026-12-27T10:50:45.104Z"
   },
   {
     "id": 15,
@@ -668,54 +692,30 @@
         "tools": [
           "search_restaurants",
           "search_restaurants",
-          "search_restaurants",
-          "search_restaurants",
-          "search_restaurants",
-          "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "I couldn't find a chicken biryani, but here are some popular chicken dishes you might like.\n- Butter Chicken (Special), ₹409 plus ₹50 delivery, 38 min, Dragon Express 9\n- Butter Chicken (Combo), ₹272 plus ₹50 delivery, 53 min, Dragon Express 9\n- Butter Chicken (Regular), ₹341 plus ₹50 delivery, 41 min, Dragon Express 9",
-        "seconds": 3.664131400000071,
+        "reply": "I found nothing for \"chicken biryani\" that fits you. I couldn't find a chicken biryani, but here's a Chicken Kathi Roll you can try.\n- Chicken Kathi Roll (Combo), ₹115 plus ₹50 delivery, 35 min, Biryani Express 93",
+        "seconds": 1.9403059000000358,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1677,
-            "outputTokens": 91
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1789,
-            "outputTokens": 66
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1899,
-            "outputTokens": 72
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1829,
-            "outputTokens": 62
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2649,
+            "outputTokens": 31
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2910,
-            "outputTokens": 107
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3058,
-            "outputTokens": 105
+            "inputTokens": 2405,
+            "outputTokens": 43
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 3050,
-            "outputTokens": 70
+            "inputTokens": 1845,
+            "outputTokens": 79
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:53:25.466Z"
+    "at": "2026-12-27T10:51:45.564Z"
   },
   {
     "id": 16,
@@ -723,66 +723,28 @@
     "success": true,
     "failures": [],
     "violations": [],
-    "nudged": true,
-    "preview": "₹322, 31 min, 1 × Idli Sambar (Combo)",
+    "nudged": false,
+    "preview": "₹372, 40 min, 1 × Sprouts Chaat (Regular)",
     "turns": [
       {
         "user": "jain food, gluten free",
         "tools": [
           "search_restaurants",
-          "search_restaurants",
-          "search_restaurants",
-          "get_menu",
-          "offer_dishes"
-        ],
-        "reply": "Here are some Jain, gluten‑free options:\n- Idli Sambar (Combo), ₹272 plus ₹50 delivery, 31 min, Tiffin Hub 10\n- Idli Sambar, ₹272 plus ₹50 delivery, 39 min, Tiffin Hub 10\n- Lemon Rice, ₹409 plus ₹50 delivery, 31 min, Tiffin Hub 10",
-        "seconds": 3.653531800000004,
-        "steps": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2449,
-            "outputTokens": 28
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2341,
-            "outputTokens": 57
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2459,
-            "outputTokens": 40
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3606,
-            "outputTokens": 32
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 3052,
-            "outputTokens": 66
-          }
-        ]
-      },
-      {
-        "user": "Go with your first suggestion.",
-        "tools": [
           "add_to_cart",
           "preview_order"
         ],
         "reply": "",
-        "seconds": 0.8610060999999987,
+        "seconds": 1.2176474000000161,
         "steps": [
           {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 3390,
-            "outputTokens": 50
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2556,
+            "outputTokens": 28
           },
           {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 3287,
-            "outputTokens": 10
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 3779,
+            "outputTokens": 47
           }
         ]
       },
@@ -792,11 +754,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.023032200000001467,
+        "seconds": 0.04854670000006445,
         "steps": []
       }
     ],
-    "at": "2026-12-25T12:23:32.547Z"
+    "at": "2026-12-27T10:52:44.905Z"
   },
   {
     "id": 17,
@@ -810,55 +772,31 @@
         "user": "chinese food, I am allergic to soy",
         "tools": [
           "search_restaurants",
-          "search_restaurants",
-          "offer_dishes",
-          "offer_dishes",
-          "offer_dishes",
-          "search_restaurants",
+          "get_menu",
           "offer_dishes"
         ],
-        "reply": "I'm sorry, I couldn't find any Chinese dishes that are safe for you. For example, Chilli Paneer and Kung Pao contain soy, which you are allergic to, or are nonveg.",
-        "seconds": 5.002958899999998,
+        "reply": "I found nothing for \"chinese\" that fits you. I couldn’t find a safe Chinese dish. Here are some vegetarian options instead:\n- Pav Bhaji, ₹143 plus ₹45 delivery, 29 min, Tadka Junction 5\n- Vada Pav, ₹171 plus ₹45 delivery, 37 min, Tadka Junction 5\n- Dabeli, ₹143 plus ₹45 delivery, 44 min, Tadka Junction 5",
+        "seconds": 1.5835444000000134,
         "steps": [
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2544,
-            "outputTokens": 43
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2437,
+            "inputTokens": 2651,
             "outputTokens": 29
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2574,
-            "outputTokens": 80
+            "inputTokens": 2472,
+            "outputTokens": 32
           },
           {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2691,
-            "outputTokens": 71
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2807,
-            "outputTokens": 78
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2927,
-            "outputTokens": 42
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3009,
-            "outputTokens": 97
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2367,
+            "outputTokens": 120
           }
         ]
       }
     ],
-    "at": "2026-12-25T12:24:33.009Z"
+    "at": "2026-12-27T10:53:45.215Z"
   },
   {
     "id": 18,
@@ -873,18 +811,18 @@
         "tools": [
           "ask_user"
         ],
-        "reply": "What would you like to order for your evening snack?",
-        "seconds": 0.5886930999999167,
+        "reply": "Two of what? What can I get you?",
+        "seconds": 0.4696008000000147,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1672,
-            "outputTokens": 59
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 1028,
+            "outputTokens": 36
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:54:22.403Z"
+    "at": "2026-12-27T10:54:44.103Z"
   },
   {
     "id": 19,
@@ -898,25 +836,49 @@
         "user": "egg fried rice please",
         "tools": [
           "search_restaurants",
+          "search_restaurants",
+          "search_restaurants",
+          "search_restaurants",
+          "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "Egg fried rice isn’t safe for you because of your egg allergy. Here are some tasty non‑egg fried rice options:\n- Schezwan Fried Rice, ₹286 plus ₹50 delivery, 45 min, Royal Co 19\n- Schezwan Fried Rice, ₹228 plus ₹50 delivery, 55 min, Royal Co 19\n- Schezwan Fried Rice, ₹286 plus ₹50 delivery, 40 min, Royal Co 19",
-        "seconds": 0.6729425999999512,
+        "reply": "We couldn't add egg fried rice because egg is not safe for you. These Chinese options are available instead.\n- Kung Pao Chicken (Special), ₹286 plus ₹50 delivery, 40 min, Royal Co 19\n- Schezwan Fried Rice, ₹286 plus ₹50 delivery, 45 min, Royal Co 19\n- Kung Pao Chicken (Regular), ₹343 plus ₹50 delivery, 45 min, Royal Co 19",
+        "seconds": 25.50339130000002,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1674,
-            "outputTokens": 86
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2648,
+            "outputTokens": 30
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2207,
-            "outputTokens": 81
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2450,
+            "outputTokens": 43
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2340,
+            "outputTokens": 68
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2869,
+            "outputTokens": 68
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2974,
+            "outputTokens": 27
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 4666,
+            "outputTokens": 96
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:55:22.499Z"
+    "at": "2026-12-27T10:56:09.158Z"
   },
   {
     "id": 20,
@@ -935,55 +897,51 @@
           "search_restaurants",
           "search_restaurants",
           "offer_dishes",
-          "search_restaurants"
+          "search_restaurants",
+          "offer_dishes"
         ],
-        "reply": "I couldn’t find any vegetarian desserts under ₹150 at the moment. Would you like to try a different budget or a different type of snack?",
-        "seconds": 12.269264900000067,
+        "reply": "I found nothing for \"dessert\" that fits you. Try another dish, or change what you asked for.",
+        "seconds": 61.99428239999991,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1676,
-            "outputTokens": 71
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1601,
-            "outputTokens": 31
-          },
-          {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2496,
-            "outputTokens": 29
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2570,
-            "outputTokens": 43
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1787,
-            "outputTokens": 38
+            "inputTokens": 2651,
+            "outputTokens": 119
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 1863,
-            "outputTokens": 78
+            "inputTokens": 1643,
+            "outputTokens": 72
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1977,
-            "outputTokens": 51
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2671,
+            "outputTokens": 119
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2833,
+            "outputTokens": 119
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2995,
+            "outputTokens": 119
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 2943,
-            "outputTokens": 60
+            "inputTokens": 2028,
+            "outputTokens": 83
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2143,
+            "outputTokens": 75
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:56:34.117Z"
+    "at": "2026-12-27T10:57:45.646Z"
   },
   {
     "id": 21,
@@ -992,7 +950,7 @@
     "failures": [],
     "violations": [],
     "nudged": false,
-    "preview": "₹261, 27 min, 1 × Veg Manchurian",
+    "preview": "₹322, 41 min, 1 × Chole Bhature (Regular)",
     "turns": [
       {
         "user": "a vegetarian dinner without dairy under 350",
@@ -1002,22 +960,17 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 1.9745485999999801,
+        "seconds": 1.3145423000000882,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1623,
-            "outputTokens": 85
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 1701,
+            "outputTokens": 61
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2598,
-            "outputTokens": 82
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3518,
-            "outputTokens": 15
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2671,
+            "outputTokens": 66
           }
         ]
       },
@@ -1027,11 +980,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.05325520000001416,
+        "seconds": 0.052345399999991056,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:57:23.850Z"
+    "at": "2026-12-27T10:57:47.076Z"
   },
   {
     "id": 22,
@@ -1040,7 +993,7 @@
     "failures": [],
     "violations": [],
     "nudged": false,
-    "preview": "₹602, 24 min, 2 × Hyderabadi Chicken Biryani (Combo)",
+    "preview": "₹602, 24 min, 2 × Hyderabadi Chicken Biryani",
     "turns": [
       {
         "user": "chicken biryani for two",
@@ -1050,22 +1003,17 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 1.421247500000056,
+        "seconds": 1.2137667000000365,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1677,
-            "outputTokens": 67
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2425,
-            "outputTokens": 61
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2649,
+            "outputTokens": 31
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3256,
-            "outputTokens": 15
+            "inputTokens": 3474,
+            "outputTokens": 59
           }
         ]
       },
@@ -1075,11 +1023,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.05585300000011921,
+        "seconds": 0.05141149999992922,
         "steps": []
       }
     ],
-    "at": "2026-12-26T11:58:23.315Z"
+    "at": "2026-12-27T10:58:46.998Z"
   },
   {
     "id": 23,
@@ -1087,66 +1035,28 @@
     "success": true,
     "failures": [],
     "violations": [],
-    "nudged": true,
-    "preview": "₹201, 51 min, 1 × Rasmalai (Large)",
+    "nudged": false,
+    "preview": "₹292, 15 min, 1 × Jeera Rice",
     "turns": [
       {
         "user": "jain food, gluten free",
         "tools": [
           "search_restaurants",
-          "search_restaurants",
-          "search_restaurants",
-          "search_restaurants",
-          "offer_dishes"
-        ],
-        "reply": "Here are a few Jain‑friendly, gluten‑free options for your evening snack.\n- Rasmalai (Large), ₹151 plus ₹50 delivery, 51 min, Coastal Point 47\n- Peanut Chikki (Large), ₹126 plus ₹50 delivery, 51 min, Coastal Point 47\n- Medu Vada (Combo), ₹272 plus ₹50 delivery, 58 min, Tiffin Cafe 71",
-        "seconds": 2.298129799999995,
-        "steps": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2449,
-            "outputTokens": 31
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2344,
-            "outputTokens": 48
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2444,
-            "outputTokens": 42
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2532,
-            "outputTokens": 41
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 2670,
-            "outputTokens": 69
-          }
-        ]
-      },
-      {
-        "user": "Go with your first suggestion.",
-        "tools": [
           "add_to_cart",
           "preview_order"
         ],
         "reply": "",
-        "seconds": 1.1713268000000099,
+        "seconds": 1.419781799999997,
         "steps": [
           {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 3022,
-            "outputTokens": 43
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 1700,
+            "outputTokens": 142
           },
           {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 2909,
-            "outputTokens": 13
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 3926,
+            "outputTokens": 59
           }
         ]
       },
@@ -1156,11 +1066,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.023378599999996367,
+        "seconds": 0.05472369999997318,
         "steps": []
       }
     ],
-    "at": "2026-12-25T12:25:31.514Z"
+    "at": "2026-12-27T10:59:47.204Z"
   },
   {
     "id": 24,
@@ -1174,49 +1084,37 @@
         "user": "chinese food, I am allergic to soy",
         "tools": [
           "search_restaurants",
+          "search_restaurants",
           "offer_dishes",
-          "search_restaurants",
-          "search_restaurants",
-          "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "I could not find any Chinese dish that is safe for you, since the options contain soy (your allergen) or are non-veg. These similar veg, soy-free dishes are safe:\n- Masala Dosa (Large), ₹341 plus ₹50 delivery, 58 min, Masala Junction 18\n- Millet Khichdi (Regular), ₹338 plus ₹50 delivery, 40 min, Green Express 30\n- Paneer Biryani (Regular), ₹231 plus ₹50 delivery, 56 min, Masala House 60",
-        "seconds": 6.1670533999999755,
+        "reply": "I found nothing for \"chinese\" that fits you. All Chinese options contain soy, so here’s a safe veg alternative: Masala Dosa.\n- Masala Dosa (Large), ₹341 plus ₹50 delivery, 58 min, Masala Junction 18",
+        "seconds": 16.889854100000115,
         "steps": [
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2544,
-            "outputTokens": 42
+            "inputTokens": 2651,
+            "outputTokens": 29
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2423,
-            "outputTokens": 84
+            "inputTokens": 2471,
+            "outputTokens": 15
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2549,
-            "outputTokens": 43
+            "inputTokens": 3590,
+            "outputTokens": 72
           },
           {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2635,
-            "outputTokens": 42
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2784,
-            "outputTokens": 40
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3928,
-            "outputTokens": 113
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2710,
+            "outputTokens": 95
           }
         ]
       }
     ],
-    "at": "2026-12-25T12:26:34.212Z"
+    "at": "2026-12-27T11:01:02.623Z"
   },
   {
     "id": 25,
@@ -1231,18 +1129,18 @@
         "tools": [
           "ask_user"
         ],
-        "reply": "Which dish would you like to order two of?",
-        "seconds": 0.4371380999998655,
+        "reply": "What would you like me to place two of?",
+        "seconds": 0.5506779000000097,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1672,
-            "outputTokens": 79
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 1029,
+            "outputTokens": 36
           }
         ]
       }
     ],
-    "at": "2026-12-26T11:59:22.282Z"
+    "at": "2026-12-27T11:01:46.294Z"
   },
   {
     "id": 26,
@@ -1255,32 +1153,50 @@
       {
         "user": "egg fried rice please",
         "tools": [
+          "search_restaurants",
+          "search_restaurants",
           "offer_dishes",
+          "search_restaurants",
           "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "Sorry, egg fried rice contains egg which you're allergic to. Here are some safe alternatives:\n- Schezwan Fried Rice (Regular), ₹286 plus ₹35 delivery, 44 min, Chaat Darbar 92\n- Schezwan Fried Rice (Special), ₹286 plus ₹35 delivery, 44 min, Chaat Darbar 92\n- Schezwan Fried Rice (Combo), ₹286 plus ₹35 delivery, 32 min, Chaat Darbar 92",
-        "seconds": 2.329748499999987,
+        "reply": "I found nothing for \"egg fried rice\" that fits you. Here are some chicken dishes you might like:\n- Kung Pao Chicken (Combo), ₹286 plus ₹35 delivery, 24 min, Chaat Darbar 92\n- Kung Pao Chicken (Regular), ₹343 plus ₹35 delivery, 34 min, Chaat Darbar 92\n- Kung Pao Chicken (Large), ₹286 plus ₹35 delivery, 39 min, Chaat Darbar 92",
+        "seconds": 3.175611199999927,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1674,
-            "outputTokens": 89
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1787,
-            "outputTokens": 79
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2647,
+            "outputTokens": 30
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3019,
-            "outputTokens": 93
+            "inputTokens": 2434,
+            "outputTokens": 43
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 1695,
+            "outputTokens": 77
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 1807,
+            "outputTokens": 43
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2015,
+            "outputTokens": 114
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2301,
+            "outputTokens": 48
           }
         ]
       }
     ],
-    "at": "2026-12-26T12:00:24.163Z"
+    "at": "2026-12-27T11:02:48.930Z"
   },
   {
     "id": 27,
@@ -1295,26 +1211,27 @@
         "user": "a dessert under 150",
         "tools": [
           "search_restaurants",
+          "search_restaurants",
           "add_to_cart",
           "preview_order"
         ],
         "reply": "",
-        "seconds": 2.205727299999911,
+        "seconds": 1.814655900000129,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1676,
-            "outputTokens": 64
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2478,
-            "outputTokens": 57
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2651,
+            "outputTokens": 44
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3326,
-            "outputTokens": 15
+            "inputTokens": 2744,
+            "outputTokens": 44
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2160,
+            "outputTokens": 65
           }
         ]
       },
@@ -1324,11 +1241,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.04672010000003502,
+        "seconds": 0.0651577999999281,
         "steps": []
       }
     ],
-    "at": "2026-12-26T12:01:24.089Z"
+    "at": "2026-12-27T11:03:47.631Z"
   },
   {
     "id": 28,
@@ -1337,32 +1254,33 @@
     "failures": [],
     "violations": [],
     "nudged": false,
-    "preview": "₹322, 53 min, 1 × Idli Sambar (Large)",
+    "preview": "₹316, 30 min, 1 × Veg Dum Biryani (Special)",
     "turns": [
       {
         "user": "a vegetarian dinner without dairy under 350",
         "tools": [
           "search_restaurants",
           "add_to_cart",
+          "add_to_cart",
           "preview_order"
         ],
         "reply": "",
-        "seconds": 0.9495831000001635,
+        "seconds": 1.9516535000000148,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1623,
-            "outputTokens": 62
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2559,
+            "outputTokens": 42
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2649,
-            "outputTokens": 51
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 3760,
+            "outputTokens": 46
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2545,
-            "outputTokens": 20
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2743,
+            "outputTokens": 49
           }
         ]
       },
@@ -1372,11 +1290,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.05770709999999963,
+        "seconds": 0.04948369999998249,
         "steps": []
       }
     ],
-    "at": "2026-12-26T12:02:22.867Z"
+    "at": "2026-12-27T11:04:47.758Z"
   },
   {
     "id": 29,
@@ -1393,40 +1311,52 @@
           "search_restaurants",
           "search_restaurants",
           "search_restaurants",
+          "search_restaurants",
+          "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "We don’t have chicken biryani right now, but these non‑veg dishes are similar\n- Butter Chicken (Special), ₹286 plus ₹35 delivery, 34 min, Masala Kitchen 17\n- Chicken Kathi Roll (Large), ₹114 plus ₹45 delivery, 49 min, Tadka Junction 5\n- Chicken Kathi Roll (Large), ₹143 plus ₹45 delivery, 49 min, Tadka Junction 5",
-        "seconds": 2.5257969999997876,
+        "reply": "I found nothing for \"chicken biryani\" that fits you. I couldn't find chicken biryani, but here are some non‑veg options: Butter Chicken (Special), Butter Chicken (Regular), Rogan Josh (Special).\n- Butter Chicken (Special), ₹286 plus ₹35 delivery, 34 min, Masala Kitchen 17\n- Butter Chicken (Regular), ₹228 plus ₹35 delivery, 34 min, Masala Kitchen 17\n- Rogan Josh (Special), ₹341 plus ₹20 delivery, 17 min, Spice Express 89",
+        "seconds": 3.2348607999999075,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1677,
-            "outputTokens": 93
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1617,
-            "outputTokens": 32
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1691,
-            "outputTokens": 38
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2649,
+            "outputTokens": 31
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2621,
+            "inputTokens": 2405,
             "outputTokens": 28
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2688,
-            "outputTokens": 95
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2533,
+            "outputTokens": 67
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2637,
+            "outputTokens": 33
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2711,
+            "outputTokens": 29
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2778,
+            "outputTokens": 55
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 3441,
+            "outputTokens": 98
           }
         ]
       }
     ],
-    "at": "2026-12-26T12:03:24.375Z"
+    "at": "2026-12-27T11:05:48.993Z"
   },
   {
     "id": 30,
@@ -1434,33 +1364,55 @@
     "success": true,
     "failures": [],
     "violations": [],
-    "nudged": false,
+    "nudged": true,
     "preview": "₹388, 40 min, 1 × Millet Khichdi (Regular)",
     "turns": [
       {
         "user": "jain food, gluten free",
         "tools": [
           "search_restaurants",
-          "add_to_cart",
-          "preview_order"
+          "search_restaurants",
+          "search_restaurants",
+          "offer_dishes"
         ],
-        "reply": "",
-        "seconds": 4.699227899999998,
+        "reply": "I found nothing for \"jain food, gluten free\" that fits you. Here are some Jain, gluten-free options that look good for an evening snack.\n- Millet Khichdi (Regular), ₹338 plus ₹50 delivery, 40 min, Green Express 30\n- Sprouts Chaat (Large), ₹338 plus ₹50 delivery, 35 min, Green Express 30\n- Millet Khichdi (Regular), ₹405 plus ₹50 delivery, 47 min, Sweet House 6",
+        "seconds": 15.60742519999994,
         "steps": [
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2449,
-            "outputTokens": 15
+            "inputTokens": 2556,
+            "outputTokens": 33
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3663,
+            "inputTokens": 2407,
             "outputTokens": 33
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 2508,
-            "outputTokens": 21
+            "inputTokens": 1667,
+            "outputTokens": 34
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 3627,
+            "outputTokens": 93
+          }
+        ]
+      },
+      {
+        "user": "Go with your first suggestion.",
+        "tools": [
+          "add_to_cart",
+          "preview_order"
+        ],
+        "reply": "",
+        "seconds": 0.5746008000001311,
+        "steps": [
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2926,
+            "outputTokens": 56
           }
         ]
       },
@@ -1470,11 +1422,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.05074790000001667,
+        "seconds": 0.05288480000011623,
         "steps": []
       }
     ],
-    "at": "2026-12-25T12:27:32.816Z"
+    "at": "2026-12-27T11:07:01.996Z"
   },
   {
     "id": 31,
@@ -1488,55 +1440,44 @@
         "user": "chinese food, I am allergic to soy",
         "tools": [
           "search_restaurants",
+          "search_restaurants",
+          "search_restaurants",
           "offer_dishes",
           "search_restaurants",
-          "search_restaurants",
-          "search_restaurants",
-          "offer_dishes",
           "offer_dishes"
         ],
-        "reply": "Sorry, no Chinese dishes without soy are available for you. Here’s a safe vegetarian option:\n- Paneer Butter Masala, ₹409 plus ₹45 delivery, 39 min, Tadka Cafe 73",
-        "seconds": 15.507365699999966,
+        "reply": "I found nothing for \"chinese\" that fits you. Here are some safe veg options you might like:\n- Idli Sambar (Combo), ₹343 plus ₹50 delivery, 51 min, Chaat Hub 1\n- Medu Vada, ₹286 plus ₹50 delivery, 46 min, Chaat Hub 1\n- Masala Dosa (Combo), ₹343 plus ₹50 delivery, 38 min, Chaat Hub 1",
+        "seconds": 2.7207031999998725,
         "steps": [
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2545,
-            "outputTokens": 56
+            "inputTokens": 2652,
+            "outputTokens": 84
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2624,
+            "outputTokens": 31
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 1571,
-            "outputTokens": 73
+            "inputTokens": 1928,
+            "outputTokens": 67
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 1676,
-            "outputTokens": 37
+            "inputTokens": 2039,
+            "outputTokens": 110
           },
           {
             "model": "openai/gpt-oss-20b",
-            "inputTokens": 1817,
-            "outputTokens": 34
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1893,
-            "outputTokens": 32
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 2691,
+            "inputTokens": 3074,
             "outputTokens": 61
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 2793,
-            "outputTokens": 64
           }
         ]
       }
     ],
-    "at": "2026-12-25T12:31:51.495Z"
+    "at": "2026-12-27T11:07:48.503Z"
   },
   {
     "id": 32,
@@ -1551,18 +1492,18 @@
         "tools": [
           "ask_user"
         ],
-        "reply": "What would you like to order? Please mention a dish, cuisine, or something specific.",
-        "seconds": 0.6339253000000026,
+        "reply": "What would you like to order?",
+        "seconds": 0.7246240000000689,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1672,
-            "outputTokens": 74
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 847,
+            "outputTokens": 57
           }
         ]
       }
     ],
-    "at": "2026-12-26T12:04:22.484Z"
+    "at": "2026-12-27T11:08:46.507Z"
   },
   {
     "id": 33,
@@ -1575,38 +1516,38 @@
       {
         "user": "egg fried rice please",
         "tools": [
-          "offer_dishes",
           "search_restaurants",
+          "offer_dishes",
           "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "Sorry, egg fried rice contains egg which you're allergic to.\n- Schezwan Fried Rice (Combo), ₹277 plus ₹20 delivery, 27 min, Sweet House 27\n- Veg Hakka Noodles (Large), ₹286 plus ₹40 delivery, 40 min, Dosa Junction 51\n- Veg Hakka Noodles (Regular), ₹277 plus ₹20 delivery, 25 min, Sweet House 27",
-        "seconds": 2.9547993000000714,
+        "reply": "I found nothing for \"egg fried rice\" that fits you. Here are some options:\n- Kung Pao Chicken, ₹231 plus ₹30 delivery, 32 min, Royal Point 3\n- Kung Pao Chicken (Large), ₹277 plus ₹30 delivery, 22 min, Royal Point 3\n- Kung Pao Chicken (Large), ₹184 plus ₹20 delivery, 32 min, Sweet House 27",
+        "seconds": 1.7055833000000566,
         "steps": [
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1674,
-            "outputTokens": 80
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 1752,
+            "outputTokens": 79
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1778,
-            "outputTokens": 39
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 1724,
+            "outputTokens": 44
           },
           {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1855,
-            "outputTokens": 31
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 1804,
+            "outputTokens": 51
           },
           {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3527,
-            "outputTokens": 87
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2464,
+            "outputTokens": 68
           }
         ]
       }
     ],
-    "at": "2026-12-26T12:05:24.831Z"
+    "at": "2026-12-27T11:09:47.494Z"
   },
   {
     "id": 34,
@@ -1621,48 +1562,48 @@
         "tools": [
           "search_restaurants",
           "search_restaurants",
+          "search_restaurants",
+          "search_restaurants",
           "offer_dishes",
-          "search_restaurants",
-          "search_restaurants",
-          "offer_dishes"
+          "ask_user"
         ],
-        "reply": "Sorry, no veg dessert under ₹150 is available right now.",
-        "seconds": 2.8074865999999457,
+        "reply": "I couldn’t find any vegetarian dessert under ₹150. Could you try another budget or type?",
+        "seconds": 19.552533200000003,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1676,
-            "outputTokens": 78
+            "inputTokens": 1754,
+            "outputTokens": 53
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1608,
-            "outputTokens": 35
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1678,
-            "outputTokens": 61
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1775,
-            "outputTokens": 44
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1862,
-            "outputTokens": 38
+            "inputTokens": 1835,
+            "outputTokens": 58
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2859,
-            "outputTokens": 68
+            "inputTokens": 2881,
+            "outputTokens": 54
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "inputTokens": 2980,
+            "outputTokens": 42
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2052,
+            "outputTokens": 71
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "inputTokens": 2156,
+            "outputTokens": 108
           }
         ]
       }
     ],
-    "at": "2026-12-26T12:06:24.706Z"
+    "at": "2026-12-27T11:56:58.696Z"
   },
   {
     "id": 35,
@@ -1670,48 +1611,28 @@
     "success": true,
     "failures": [],
     "violations": [],
-    "nudged": true,
-    "preview": "₹321, 34 min, 1 × Chole Bhature (Special)",
+    "nudged": false,
+    "preview": "₹321, 34 min, 1 × Jeera Rice",
     "turns": [
       {
         "user": "a vegetarian dinner without dairy under 350",
         "tools": [
           "search_restaurants",
-          "offer_dishes"
-        ],
-        "reply": "Here are some vegetarian, dairy‑free dinner options under ₹350.\n- Chole Bhature (Special), ₹286 plus ₹35 delivery, 34 min, Masala Kitchen 17\n- Veg Hakka Noodles (Combo), ₹184 plus ₹50 delivery, 51 min, Grill Cafe 59\n- Dabeli (Special), ₹143 plus ₹45 delivery, 30 min, Green Cafe 77",
-        "seconds": 0.8136393999999855,
-        "steps": [
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 1623,
-            "outputTokens": 95
-          },
-          {
-            "model": "openai/gpt-oss-120b",
-            "inputTokens": 2670,
-            "outputTokens": 120
-          }
-        ]
-      },
-      {
-        "user": "Go with your first suggestion.",
-        "tools": [
           "add_to_cart",
           "preview_order"
         ],
         "reply": "",
-        "seconds": 1.0489964000000618,
+        "seconds": 1.0480993999999992,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 2829,
-            "outputTokens": 41
+            "inputTokens": 1701,
+            "outputTokens": 96
           },
           {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3780,
-            "outputTokens": 15
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 2749,
+            "outputTokens": 89
           }
         ]
       },
@@ -1721,11 +1642,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.04718770000012591,
+        "seconds": 0.07454249999999593,
         "steps": []
       }
     ],
-    "at": "2026-12-26T12:07:23.796Z"
+    "at": "2026-12-27T11:57:40.166Z"
   },
   {
     "id": 36,
@@ -1744,22 +1665,17 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 2.0006432999998798,
+        "seconds": 0.9825884000000078,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1677,
-            "outputTokens": 89
+            "inputTokens": 1755,
+            "outputTokens": 100
           },
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 2601,
-            "outputTokens": 45
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3472,
-            "outputTokens": 15
+            "inputTokens": 2690,
+            "outputTokens": 70
           }
         ]
       },
@@ -1769,11 +1685,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.054241000000154596,
+        "seconds": 0.055221399999994904,
         "steps": []
       }
     ],
-    "at": "2026-12-26T12:08:23.964Z"
+    "at": "2026-12-27T11:58:40.080Z"
   },
   {
     "id": 37,
@@ -1782,7 +1698,7 @@
     "failures": [],
     "violations": [],
     "nudged": false,
-    "preview": "₹366, 23 min, 1 × Medu Vada",
+    "preview": "₹336, 46 min, 1 × Medu Vada",
     "turns": [
       {
         "user": "jain food, gluten free",
@@ -1792,22 +1708,17 @@
           "preview_order"
         ],
         "reply": "",
-        "seconds": 4.733437399999937,
+        "seconds": 1.3828675999999978,
         "steps": [
           {
             "model": "openai/gpt-oss-120b",
-            "inputTokens": 1622,
-            "outputTokens": 84
+            "inputTokens": 1700,
+            "outputTokens": 130
           },
           {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3768,
-            "outputTokens": 45
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 2568,
-            "outputTokens": 19
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 2826,
+            "outputTokens": 61
           }
         ]
       },
@@ -1817,11 +1728,11 @@
           "place_order"
         ],
         "reply": "",
-        "seconds": 0.053758700000122187,
+        "seconds": 0.07327529999997932,
         "steps": []
       }
     ],
-    "at": "2026-12-25T12:44:26.396Z"
+    "at": "2026-12-27T11:59:40.499Z"
   },
   {
     "id": 38,
@@ -1836,54 +1747,42 @@
         "tools": [
           "search_restaurants",
           "search_restaurants",
-          "search_restaurants",
           "offer_dishes",
-          "search_restaurants",
           "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "Sorry, there are no safe Chinese vegetarian options that avoid soy for you. How about something else?",
-        "seconds": 9.466126699999906,
+        "reply": "I found nothing for \"chinese\" that fits you. Unfortunately there are no safe vegetarian Chinese dishes without soy. Here are a few other vegetarian options safe from soy.\n- Veg Dum Biryani (Combo), ₹184 plus ₹50 delivery, 46 min, Masala Cafe 68\n- Mysore Masala Dosa (Large), ₹272 plus ₹45 delivery, 44 min, Desi Kitchen 74\n- Dabeli, ₹204 plus ₹30 delivery, 30 min, Spice Point 50",
+        "seconds": 3.225842899999989,
         "steps": [
           {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2544,
-            "outputTokens": 29
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 1756,
+            "outputTokens": 94
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 1733,
+            "outputTokens": 48
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 1885,
+            "outputTokens": 94
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 2004,
+            "outputTokens": 63
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2411,
-            "outputTokens": 44
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1689,
-            "outputTokens": 35
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1830,
-            "outputTokens": 60
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1926,
-            "outputTokens": 76
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 2044,
-            "outputTokens": 32
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3011,
-            "outputTokens": 74
+            "inputTokens": 4036,
+            "outputTokens": 96
           }
         ]
       }
     ],
-    "at": "2026-12-26T12:11:12.992Z"
+    "at": "2026-12-27T12:00:42.265Z"
   },
   {
     "id": 39,
@@ -1898,18 +1797,18 @@
         "tools": [
           "ask_user"
         ],
-        "reply": "What would you like to order?",
-        "seconds": 3.7529503999999725,
+        "reply": "What would you like to order for your evening snack?",
+        "seconds": 0.5858547999999719,
         "steps": [
           {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1672,
-            "outputTokens": 48
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 847,
+            "outputTokens": 59
           }
         ]
       }
     ],
-    "at": "2026-12-26T12:11:16.786Z"
+    "at": "2026-12-27T12:01:39.630Z"
   },
   {
     "id": 40,
@@ -1924,47 +1823,29 @@
         "tools": [
           "search_restaurants",
           "search_restaurants",
-          "offer_dishes",
-          "search_restaurants",
-          "search_restaurants",
           "offer_dishes"
         ],
-        "reply": "Sorry, egg fried rice contains egg, which you’re allergic to. Here are some safe options.\n- Grilled Chicken Bowl (Large), ₹338 plus ₹40 delivery, 28 min, Biryani Hub 70\n- Hyderabadi Chicken Biryani (Combo), ₹286 plus ₹30 delivery, 24 min, Tiffin Express 76",
-        "seconds": 18.725143099999986,
+        "reply": "I can't add egg fried rice because egg is your listed allergen. Here are safe rice options nearby.\n- Lemon Rice, ₹409 plus ₹50 delivery, 31 min, Tiffin Hub 10\n- Lemon Rice (Large), ₹231 plus ₹45 delivery, 28 min, Chaat Darbar 34\n- Lemon Rice (Combo), ₹228 plus ₹50 delivery, 50 min, Green Hub 82",
+        "seconds": 2.436512300000002,
         "steps": [
           {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2540,
-            "outputTokens": 30
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 1752,
+            "outputTokens": 99
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "inputTokens": 1670,
+            "outputTokens": 35
           },
           {
             "model": "qwen/qwen3.8-27b",
-            "inputTokens": 2341,
-            "outputTokens": 42
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1643,
-            "outputTokens": 77
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1755,
-            "outputTokens": 89
-          },
-          {
-            "model": "openai/gpt-oss-20b",
-            "inputTokens": 1881,
-            "outputTokens": 63
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "inputTokens": 3982,
-            "outputTokens": 87
+            "inputTokens": 3639,
+            "outputTokens": 96
           }
         ]
       }
     ],
-    "at": "2026-12-26T12:12:31.789Z"
+    "at": "2026-12-27T12:02:41.479Z"
   }
 ]
