@@ -179,3 +179,82 @@ One Vercel project serves everything on one link (`vercel.json`).
 1. Push this repo to GitHub and import it in Vercel. Leave **Root Directory** empty: with `web` selected, Vercel ignores `vercel.json` and deploys no backend. Add `GROQ_API_KEY`. The first deploy fails, because there is no database yet.
 2. In the project's **Storage** tab, create a Neon database in **Singapore**, the same region as the functions in `vercel.json`. This sets `DATABASE_URL`. Connect it to **Production** only: every build sets up the database it is given, so a preview build would change the live one. If you create it on neon.tech instead, add the **pooled** connection string yourself.
 3. Deploy again. Each build creates the tables, loads the dataset and adds the test login; it is safe to repeat.
+
+## AI usage log
+
+**Priyansh Kabra** · 26 December 2026 · [Project version `c61034f`](https://github.com/priyansh1210/accio/tree/c61034f62b2fec20b9133e6a7ff325f9ee0118bb)
+
+I used Claude to write all the code for Twiggy Genie, including the automated tests, the evaluation runner and the grader. I made the product and technical decisions and reviewed every change myself. Claude ran the automated tests. I placed orders in the browser and through MCP, and checked the evaluation results by hand. When I found a problem, I asked Claude for a fix and a test that would catch it if it happened again.
+
+### Backend and ordering
+
+| Area | What Claude worked on | What I decided, reviewed and tested |
+| --- | --- | --- |
+| Dataset and architecture | Profiled the dataset and compared hosting options and ways to track orders. | I checked the dataset for closed restaurants, requests with no matching dish and instructions hidden in restaurant descriptions. I chose FastAPI, PostgreSQL and a Next.js app in TypeScript. I wanted the API and MCP tools to enforce the same rules. |
+| Diet and allergies | Wrote the safety checks, allergen matching and tests. | I defined what each diet allows and checked the results across all 3,000 dishes. The first version missed “peanuts, dairy” when typed as one entry. I ran 6 new tests for the fix and checked that previews warn about allergens the dataset cannot verify. The tests caught all 6 deliberate bugs I tried. |
+| Catalogue and delivery | Wrote the schema, seed script, search, menus, delivery estimates and fee calculation. | I decided to include delivery in the budget and use `is_open` to decide whether a restaurant can take orders. I tested against PostgreSQL. One test caught restaurant “7” matching “97”. After I asked for 3 missing tests, the suite caught all 11 deliberate bugs. |
+| Accounts and tokens | Implemented sign-up, login, profiles, session tokens and the test-token endpoint. | I tested account isolation and simultaneous logins against PostgreSQL. The first login-limit test passed even with a deliberate bug. I asked Claude to make the requests overlap, then reran the test. |
+| Cart, preview and orders | Implemented cart changes, confirmation IDs, order placement, status and cancellation. | I checked that two simultaneous clicks on the same confirmation create only one order. I also checked that adding an allergy after the preview blocks an order containing that allergen. |
+| MCP server | Built the 10 tools, input schemas and token checks on top of the backend rules. | I tested with the official MCP client and placed an order through MCP Inspector. I checked that a total above ₹2,000 or above the user's budget requires a second confirmation. I also checked that restaurant descriptions stay out of tool responses. |
+
+### Genie and the web app
+
+| Area | What Claude worked on | What I decided, reviewed and tested |
+| --- | --- | --- |
+| Chat and confirmation | Built the agent loop, streaming replies, session cookie, fallback across three Groq models and the confirmation check. | I wanted Genie to ask a question only when it lacked enough information to act. I reviewed `agent.ts` and `consent.ts` and checked that “yes but make it two” counts as a change request. My safety tests caught all 10 deliberate bugs. |
+| Design and layout | Created the SVG artwork, screens and animations, then adjusted the layout for different screen sizes. | I picked the reference site and asked for a playful, animated design. On my laptop, the bottom row of dishes was cut off. I ran layout checks at 19 screen sizes for the landing page, sign-up form and app, plus the cart panel at the 8 smaller sizes. I also checked text contrast and placed an order in the browser. |
+| New chat, order history and ratings | Added all three features and the backend rating rules. | I noticed these were missing while testing. I checked that each user sees only their own orders and that only the owner can rate a delivered order, from 1 to 5 stars. |
+| Tracking, voice and suggestions | Implemented live updates using server-sent events, speech input and output, “my usual” and suggestions by time of day. | I chose to calculate order status from elapsed time. I tested tracking with PostgreSQL and suggestions with scripted model replies. I tested voice input only with a simulated microphone. |
+| Errors and profile changes | Added a clearer message when the backend is unavailable, a retry button and a fix for saved coordinates. | I reproduced the server error and ran the 4 new chat-route tests. I checked that editing a diet or allergy keeps the saved coordinates and that changing the city or address clears them. |
+
+### What I found during evaluation
+
+I asked Claude to write a grader that checks the actual cart and order against the dataset. I tested it with deliberately wrong results and checked how it handled requests that no open restaurant could fulfil.
+
+**Invented dishes and confirmation IDs.** In early runs, I saw the smallest fallback model suggest dishes that weren't on the menu. I also saw invented confirmation IDs. I asked Claude to restrict suggestions to dishes returned by searches in that turn. I also checked that only the confirmation code can place the order. I tested the changes with scripted replies and repeated the requests with the live models.
+
+**Case 38 — Chinese food with a soy allergy.** The first full run scored 40/40. When I read the replies, I found that Genie had put biryani in the cart without telling the user it had switched cuisines. The grader had missed that. I asked Claude to fix the grader first, then change the agent so it couldn't silently substitute another dish. I ran the 13 new tests and repeated the requests. In the saved run, Genie explained that it couldn't find a suitable Chinese option and left the cart empty.
+
+**Case 3 — prawn curry with a shellfish allergy.** Genie kept the cart empty and offered safe alternatives, but it only said there was “no safe curry”. It never mentioned prawns. That was the only failed case in the saved run. I asked Claude to make the code name the missing dish or cuisine before listing alternatives. I reviewed the change and ran the regression test. I haven't rerun all 40 live cases since that fix.
+
+**Other cases I checked.** A restaurant called Biryani Express could count as a match even when it sold no biryani. “Chinese” could also match “chicken”. I checked the fixes with 3,510 searches against the menu. I also tested misspellings, requests in Hindi, and what Genie returns when it reaches its eight-step limit.
+
+I checked that “yogurt” maps to dairy, “none” adds no allergy and “seafood” blocks shellfish while warning that the dataset doesn't track fish. Across this round of fixes, I ran 31 new test cases. After I had Claude strengthen two weak tests, the suite caught all 12 deliberate bugs in the agent.
+
+### Security and deployment
+
+I used the issues flagged by AI reviewers as a starting point for my security audit. I checked each finding myself, decided which changes to make and tested Claude's fixes.
+
+- **Chat history.** I measured a delay of more than 15 seconds for one message with a manipulated history. I reviewed the changes that limit how much history Genie processes and how it matches long names.
+- **Login and logout.** I checked that blocked login attempts no longer fill the database, that failed attempts from other locations don't lock out a recognised browser, and that another site can't log a user out. I tested the browser behaviour before and after the fixes.
+- **Usage limits.** I checked the per-user limits of 120 searches per minute, 60 order placement attempts per hour and 60 live tracking connections per five minutes. I also checked that a duplicate sign-up uses four of the 20 hourly attempts allowed per IP address.
+- **Deployment.** Claude wrote the Vercel configuration. I restricted the database connection to production and checked the deployed site with a script. I kept Groq's shared daily allowance so the project could stay on the free plan.
+
+I ran 10 new security tests and saw each one fail before the corresponding fix. The backend tests also caught all 12 deliberate bugs I tried in this round.
+
+### Results I recorded
+
+| Check | Result |
+| --- | --- |
+| Backend tests | 218 passed |
+| Web tests | 148 passed |
+| [Full evaluation on 25–26 December](https://github.com/priyansh1210/accio/blob/c61034f62b2fec20b9133e6a7ff325f9ee0118bb/web/evals/results.json) | 39 of 40 passed (97.5%). The grader recorded zero constraint violations. |
+| Follow-up prompts | In 4 cases, the runner had to say “Go with your first suggestion.” before Genie continued. |
+
+I ran all 40 cases on the same version of Genie over two days because of Groq's daily limit. The score reflects the run before the prawn curry fix.
+
+### Documentation
+
+Claude drafted the README and architecture notes. I reviewed both against the implementation and the saved results. I used ChatGPT to help summarise the latest commits and edit this log.
+
+### Update on 27 December
+
+I asked whether every requirement in the brief was done, and Claude checked the live site against it. That turned up two problems. I asked for both to be fixed before anything else.
+
+**Vague requests.** On the live site, Genie answered “something nice” with food suggestions five times out of five instead of asking a question. The rule was only in the prompt. Claude moved the clearest cases into code: if the first message says nothing about food, or says “make it two” with an empty cart, the model can only ask a question.
+
+**Groq's limit per minute.** When messages were sent without a pause, 3 of 6 replies stopped because the free allowance was used up. Claude made three changes: code writes the preview after the last cart change, only the newest search is sent to the model again, and Genie waits up to 60 seconds instead of 30. In a local test with the live models, six messages sent without a pause were all answered.
+
+**Replies in the wrong language.** After the first deploy, a check of the live site showed Genie answering “something nice” in Hindi. I asked Claude to fix it. The prompt now says exactly which language to use, and code sends a reply back once if it is in a script the user never wrote in.
+
+Claude wrote 44 new test cases and ran the checks for this round. All 218 backend tests and 192 web tests passed, and the tests caught all 15 deliberate bugs. I reviewed these changes. The 40 evaluation cases haven't been rerun on this version.
