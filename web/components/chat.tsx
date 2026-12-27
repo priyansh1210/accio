@@ -44,6 +44,7 @@ export function Chat({ orders, onChange, onNew }: Props) {
     },
   })
   const end = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLInputElement>(null)
   const busy = status === 'submitted' || status === 'streaming'
 
   // Refresh the cart as soon as a tool finishes, not only when the whole answer is there.
@@ -55,6 +56,11 @@ export function Chat({ orders, onChange, onNew }: Props) {
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
   }, [messages, status])
+
+  // While they speak, the newest words matter, and a phone shows only a few.
+  useEffect(() => {
+    if (voice.listening && box.current) box.current.scrollLeft = box.current.scrollWidth
+  }, [text, voice.listening])
 
   function send(message: string, wasSpoken = false) {
     if (busy || !message.trim()) return
@@ -98,15 +104,21 @@ export function Chat({ orders, onChange, onNew }: Props) {
         className="composer"
         onSubmit={(event: FormEvent) => {
           event.preventDefault()
-          send(text)
+          if (voice.listening) voice.finish(true)
+          else send(text)
         }}
       >
         {voice.supported && (
-          <button type="button" className="mic" aria-label={voice.listening ? 'Stop listening' : 'Speak to Genie'} aria-pressed={voice.listening} disabled={busy} onClick={voice.listening ? voice.stop : voice.listen}><Mic /></button>
+          <button type="button" className="mic" aria-label={voice.listening ? 'Stop listening' : 'Speak to Genie'} aria-pressed={voice.listening} disabled={busy} onClick={() => (voice.listening ? voice.finish(false) : voice.start(text))}><Mic /></button>
         )}
         <input
+          ref={box}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onPointerDown={voice.listening ? voice.stop : undefined}
+          onChange={(event) => {
+            if (voice.listening) voice.stop() // they correct it by hand
+            setText(event.target.value)
+          }}
           maxLength={1000}
           placeholder={voice.listening ? 'Listening…' : 'I wish for…'}
           aria-label="Message Genie"
