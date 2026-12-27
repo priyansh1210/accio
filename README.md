@@ -250,22 +250,11 @@ Claude drafted the README and architecture notes. I reviewed both against the im
 
 ### Update on 27 December
 
-I asked whether every requirement in the brief was done, and Claude checked the live site against it. That turned up two problems. I asked for both to be fixed before anything else.
+| Change | What Claude did | What I did |
+| --- | --- | --- |
+| Clearer replies | Made Genie ask when a wish is too vague, answer in the user's language, and stop saying it found nothing when it had. | I read all 40 evaluation replies and asked for the fixes. I also noticed that Genie offered Pani Puri as a dessert. |
+| Group orders | Proposed the rules and wrote the code and tests. | I decided to add them, agreed to the rules and tested an order in two browser windows. |
+| Voice | Made it listen through short pauses, so a wish is no longer cut off. | I asked for the improvement and tested it with a real microphone. |
+| Header buttons | Built a separate button for the cart, group order, diet and allergies, and address. | I chose this layout and tested it. |
 
-**Vague requests.** On the live site, Genie answered “something nice” with food suggestions five times out of five instead of asking a question. The rule was only in the prompt. Claude moved the clearest cases into code: if the first message says nothing about food, or says “make it two” with an empty cart, the model can only ask a question.
-
-**Groq's limit per minute.** When messages were sent without a pause, 3 of 6 replies stopped because the free allowance was used up. Claude made three changes: code writes the preview after the last cart change, only the newest search is sent to the model again, and Genie waits up to 60 seconds instead of 30. In a local test with the live models, six messages sent without a pause were all answered.
-
-**Replies in the wrong language.** After the first deploy, a check of the live site showed Genie answering “something nice” in Hindi. I asked Claude to fix it. The prompt now says exactly which language to use, and code sends a reply back once if it is in a script the user never wrote in.
-
-Claude wrote 44 new test cases and ran the checks for this round. All 218 backend tests and 192 web tests passed, and the tests caught all 15 deliberate bugs. I reviewed these changes. Claude then ran all 40 evaluation cases again on this version. The grader passed 40 of 40 and recorded zero constraint violations. Claude and I both read all 40 replies. Claude pointed out that two of those passes looked wrong: for “a dessert under 150” and “jain food, gluten free”, Genie said it had found nothing and then listed dishes that match.
-
-**Replies that contradict themselves.** I asked Claude to fix these two cases. The code had taken “dessert”, “food” and “gluten free” for names of dishes. Claude corrected that and tried it with the real models. In that check, I noticed that Genie offered Pani Puri to someone who asked for a dessert, and Claude noticed that it called the dish within ₹150 although delivery took it to ₹166. Claude fixed both, made the grader stricter and wrote 20 new tests. By the stricter grader, the run scores 38 of 40. The 40 cases haven't been rerun since this fix.
-
-**Group orders.** I noticed that the README listed group orders as not built, and decided to add them. Claude proposed the rules and I agreed to them: friends join with a link, everyone keeps their own dishes, each dish is checked against the person who added it, and only the host can preview and order. We left out splitting the bill. Claude wrote the code and 38 new tests. While testing, Claude found that two requests at the same moment could block each other, and that a friend's own words about an allergy could reach the host's assistant. Both were fixed.
-
-**Voice.** I tried voice ordering, found it only OK and asked Claude to improve it. A second Claude agent worked on it at the same time. It found that the browser stopped listening at the first short pause, so a long wish was cut off. Worse, “yes … but make it two” was sent as “yes”, which would have placed the order. Genie now waits for two seconds of silence, and tapping the microphone leaves the words in the box to check. This came with 12 new tests.
-
-**Buttons.** I asked for separate buttons for the cart, group orders, diet and allergies, and the address, instead of a panel that is always open. Claude built them. It also made sure that saving an address in an old tab can't bring back an old allergy list, and fixed a layout bug where a long list of allergies pushed the buttons over each other.
-
-After these changes, all 251 backend tests and 230 web tests pass. I tested voice with a real microphone, a group order in two browser windows, and the new buttons myself on my computer. The 40 evaluation cases haven't been rerun since these changes.
+All 251 backend tests and 230 web tests pass. The 40 evaluation cases haven't been rerun since these changes.
