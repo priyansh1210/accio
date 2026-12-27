@@ -244,10 +244,6 @@ Claude ran the automated security tests. I also did four checks by hand on the l
 
 All 40 cases ran on the same version of Genie, in two parts because of Groq's daily limit. An [earlier run on 25–26 December](https://github.com/priyansh1210/accio/blob/c61034f62b2fec20b9133e6a7ff325f9ee0118bb/web/evals/results.json) scored 39 of 40. The prawn curry reply that failed there is fixed.
 
-### Documentation
-
-Claude drafted the README and architecture notes. I reviewed both against the implementation and the saved results.
-
 ### Update on 27 December
 
 | Change | What Claude did | What I did |
